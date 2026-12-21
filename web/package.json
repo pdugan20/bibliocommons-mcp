@@ -5,7 +5,7 @@
   "type": "module",
   "description": "MCP Apps UI bundles for the bibliocommons-mcp server.",
   "engines": {
-    "node": ">=24.19.0 <25"
+    "node": ">=26.15.1 <27"
   },
   "scripts": {
     "dev": "vite --config workbench/vite.config.ts",
