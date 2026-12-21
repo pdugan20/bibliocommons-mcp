@@ -19,7 +19,7 @@
     "enabled": false
   },
   "lockFileMaintenance": {
-    "enabled": true,
+    "enabled": false,
     "schedule": ["before 6am on monday"],
     "dependencyDashboardApproval": true,
     "automerge": false
@@ -123,6 +123,11 @@
       "matchUpdateTypes": ["digest", "pin", "pinDigest", "lockFileMaintenance"],
       "dependencyDashboardApproval": true,
       "automerge": false
+    },
+    {
+      "description": "Security-only tier (PAT-448): no routine version updates. Dependabot security updates own vulnerability fixes, so Renovate opens no PRs here.",
+      "matchPackageNames": ["*"],
+      "enabled": false
     }
   ]
 }
