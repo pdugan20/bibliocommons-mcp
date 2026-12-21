@@ -57,6 +57,22 @@ def _assert_unsafe_updates_are_approval_gated(renovate: dict) -> None:
         assert terminal["automerge"] is False
 
 
+def _assert_security_only_tier(renovate: dict) -> None:
+    """Security-only maintenance tier (PAT-448): Renovate opens no routine PRs."""
+    package_rules = renovate["packageRules"]
+    assert package_rules[0] == {
+        "description": (
+            "Security-only tier (PAT-448): no routine version updates. Dependabot"
+            " security updates own vulnerability fixes, so Renovate opens no PRs"
+            " here."
+        ),
+        "matchPackageNames": ["*"],
+        "enabled": False,
+    }
+    assert not any(rule.get("enabled") is True for rule in package_rules)
+    assert renovate["lockFileMaintenance"]["enabled"] is False
+
+
 def _assert_automerge_release_ages(renovate: dict) -> None:
     expected_ages = {"pep621": "7 days", "github-actions": "14 days"}
 
@@ -172,7 +188,7 @@ def test_routine_updater_ownership_is_disjoint_and_fail_closed() -> None:
     assert renovate["internalChecksFilter"] == "strict"
     assert renovate["vulnerabilityAlerts"] == {"enabled": False}
     assert renovate["lockFileMaintenance"] == {
-        "enabled": True,
+        "enabled": False,
         "schedule": ["before 6am on monday"],
         "dependencyDashboardApproval": True,
         "automerge": False,
@@ -250,6 +266,7 @@ def test_routine_updater_ownership_is_disjoint_and_fail_closed() -> None:
 
     _assert_unsafe_updates_are_approval_gated(renovate)
     _assert_automerge_release_ages(renovate)
+    _assert_security_only_tier(renovate)
 
 
 def test_unsafe_update_gate_rejects_narrowing_and_late_overrides() -> None:
