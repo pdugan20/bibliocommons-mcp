@@ -26,6 +26,11 @@
   },
   "packageRules": [
     {
+      "description": "Security-only tier (PAT-448): no routine version updates. Dependabot security updates own vulnerability fixes, so Renovate opens no PRs here.",
+      "matchPackageNames": ["*"],
+      "enabled": false
+    },
+    {
       "description": "All web updates require generated-bundle approval",
       "matchManagers": ["npm"],
       "matchFileNames": ["web/package.json"],
@@ -123,11 +128,6 @@
       "matchUpdateTypes": ["digest", "pin", "pinDigest", "lockFileMaintenance"],
       "dependencyDashboardApproval": true,
       "automerge": false
-    },
-    {
-      "description": "Security-only tier (PAT-448): no routine version updates. Dependabot security updates own vulnerability fixes, so Renovate opens no PRs here.",
-      "matchPackageNames": ["*"],
-      "enabled": false
     }
   ]
 }
