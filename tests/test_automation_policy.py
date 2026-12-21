@@ -171,6 +171,7 @@ def test_ci_tools_do_not_float() -> None:
     assert "@latest" not in workflows
     assert '"ruff==0.16.3"' in pyproject
     assert "pip install" not in ci
+    assert ci.count("astral-sh/setup-uv@") == ci.count('version: "0.13.13"') == 3
     assert ci.count("uv sync --locked") == 3
     assert ci.count("uv run") == ci.count("uv run --locked")
     assert workflows.count("pip install build==1.5.0") == 2
