@@ -34,8 +34,8 @@
 >   and `cor-cdn-static.bibliocommons.com` for jacket images. Defined
 >   in `ui.py::IMAGE_DOMAINS`, emitted as `_meta.ui.csp.resourceDomains`.
 > - **Bundle freshness CI:** the `web-bundles` job in
->   `.github/workflows/ci.yml` runs `make build-web` on Node 22
->   (pinned via `.nvmrc`) and diffs `_ui_bundles.py`. Bundles are
+>   `.github/workflows/ci.yml` rebuilds the bundles on the Node
+>   version in `web/.nvmrc` and diffs `_ui_bundles.py`. Bundles are
 >   byte-stable across the lockfile.
 > - **Manual QA plan:** see `docs/web-testing.md`.
 >
