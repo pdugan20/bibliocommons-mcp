@@ -11,7 +11,7 @@
     "dev": "vite --config workbench/vite.config.ts",
     "build:bundles": "node scripts/inline_bundles.mjs",
     "check:covers": "node scripts/check-fixture-covers.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node node_modules/typescript7/bin/tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -36,6 +36,7 @@
     "prettier": "^3.4.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
+    "typescript7": "npm:typescript@^7.1.2",
     "vite": "^8.4.4",
     "vite-plugin-singlefile": "^2.3.4"
   }
