@@ -11,7 +11,7 @@ trivial style tweak. The whole thing takes 10–15 minutes.
 ## 0. Preconditions
 
 ```bash
-node --version   # must be 22 (matches web/.nvmrc)
+node --version   # must be 26 (matches web/.nvmrc)
 cd web && npm ci  # exact lockfile install
 ```
 

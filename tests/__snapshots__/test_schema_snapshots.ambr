@@ -12,14 +12,12 @@
       'inputSchema': dict({
         'properties': dict({
           'bib_id': dict({
-            'title': 'Bib Id',
             'type': 'string',
           }),
         }),
         'required': list([
           'bib_id',
         ]),
-        'title': 'availabilityArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -37,7 +35,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Branch Code',
               }),
               'branch_name': dict({
                 'anyOf': list([
@@ -49,7 +46,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Branch Name',
               }),
               'call_number': dict({
                 'anyOf': list([
@@ -61,7 +57,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Call Number',
               }),
               'collection': dict({
                 'anyOf': list([
@@ -73,7 +68,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Collection',
               }),
               'library_status': dict({
                 'anyOf': list([
@@ -86,7 +80,6 @@
                 ]),
                 'default': None,
                 'description': 'Human-readable status from the ILS.',
-                'title': 'Library Status',
               }),
               'status': dict({
                 'anyOf': list([
@@ -99,7 +92,6 @@
                 ]),
                 'default': None,
                 'description': "Copy status, e.g. 'AVAILABLE', 'CHECKED_OUT', 'ON_HOLDSHELF'.",
-                'title': 'Status',
               }),
             }),
             'title': 'AvailabilityCopy',
@@ -118,7 +110,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Has Download Link',
               }),
               'must_be_read_online': dict({
                 'anyOf': list([
@@ -130,10 +121,8 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Must Be Read Online',
               }),
               'name': dict({
-                'title': 'Name',
                 'type': 'string',
               }),
             }),
@@ -156,24 +145,20 @@
               }),
             ]),
             'default': None,
-            'title': 'Available Copies',
           }),
           'bib_id': dict({
-            'title': 'Bib Id',
             'type': 'string',
           }),
           'copies': dict({
             'items': dict({
               '$ref': '#/$defs/AvailabilityCopy',
             }),
-            'title': 'Copies',
             'type': 'array',
           }),
           'digital_formats': dict({
             'items': dict({
               '$ref': '#/$defs/DigitalFormat',
             }),
-            'title': 'Digital Formats',
             'type': 'array',
           }),
           'held_copies': dict({
@@ -186,7 +171,6 @@
               }),
             ]),
             'default': None,
-            'title': 'Held Copies',
           }),
           'status': dict({
             'anyOf': list([
@@ -199,7 +183,6 @@
             ]),
             'default': None,
             'description': 'Aggregate status.',
-            'title': 'Status',
           }),
           'total_copies': dict({
             'anyOf': list([
@@ -211,7 +194,6 @@
               }),
             ]),
             'default': None,
-            'title': 'Total Copies',
           }),
         }),
         'required': list([
@@ -236,19 +218,16 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Bib Ids',
             'type': 'array',
           }),
           'delay_seconds': dict({
             'default': 1.0,
-            'title': 'Delay Seconds',
             'type': 'number',
           }),
         }),
         'required': list([
           'bib_ids',
         ]),
-        'title': 'borrow_digitalArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -265,7 +244,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Call Number',
               }),
               'checkout_id': dict({
                 'anyOf': list([
@@ -277,7 +255,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Checkout Id',
               }),
               'due': dict({
                 'anyOf': list([
@@ -289,7 +266,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Due',
               }),
               'material_type': dict({
                 'anyOf': list([
@@ -301,10 +277,8 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Material Type',
               }),
               'success': dict({
-                'title': 'Success',
                 'type': 'boolean',
               }),
               'title': dict({
@@ -317,7 +291,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
               'volume': dict({
                 'anyOf': list([
@@ -329,7 +302,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Volume',
               }),
             }),
             'required': list([
@@ -352,7 +324,6 @@
               '$ref': '#/$defs/BorrowDigitalResult',
             }),
             'description': 'Map of bib_id → per-item borrow result.',
-            'title': 'Borrowed',
             'type': 'object',
           }),
           'failures': dict({
@@ -360,7 +331,6 @@
               'type': 'string',
             }),
             'description': 'Bib-id-keyed map of failure reasons.',
-            'title': 'Failures',
             'type': 'object',
           }),
         }),
@@ -384,12 +354,10 @@
             'properties': dict({
               'bib_id': dict({
                 'description': 'From `Hold.metadata_id`.',
-                'title': 'Bib Id',
                 'type': 'string',
               }),
               'hold_id': dict({
                 'description': 'From `Hold.hold_id`.',
-                'title': 'Hold Id',
                 'type': 'string',
               }),
             }),
@@ -404,21 +372,18 @@
         'properties': dict({
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
           'holds': dict({
             'items': dict({
               '$ref': '#/$defs/HoldRef',
             }),
-            'title': 'Holds',
             'type': 'array',
           }),
         }),
         'required': list([
           'holds',
         ]),
-        'title': 'cancel_holdArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -429,12 +394,10 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Cancelled',
             'type': 'array',
           }),
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
           'failures': dict({
@@ -442,7 +405,6 @@
               'type': 'string',
             }),
             'description': 'Hold-id-keyed map of failure reasons.',
-            'title': 'Failures',
             'type': 'object',
           }),
           'would_cancel': dict({
@@ -450,7 +412,6 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Would Cancel',
             'type': 'array',
           }),
         }),
@@ -480,12 +441,10 @@
             'properties': dict({
               'checkout_id': dict({
                 'description': 'From `list_loans().loans[i].checkout_id`.',
-                'title': 'Checkout Id',
                 'type': 'string',
               }),
               'metadata_id': dict({
                 'description': 'From `list_loans().loans[i].metadata_id`.',
-                'title': 'Metadata Id',
                 'type': 'string',
               }),
             }),
@@ -502,24 +461,20 @@
             'items': dict({
               '$ref': '#/$defs/CheckoutRef',
             }),
-            'title': 'Checkouts',
             'type': 'array',
           }),
           'delay_seconds': dict({
             'default': 0.5,
-            'title': 'Delay Seconds',
             'type': 'number',
           }),
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
         }),
         'required': list([
           'checkouts',
         ]),
-        'title': 'check_in_loanArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -536,12 +491,10 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Checked In',
             'type': 'array',
           }),
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
           'failures': dict({
@@ -549,7 +502,6 @@
               'type': 'string',
             }),
             'description': 'Checkout-id-keyed map of failure reasons.',
-            'title': 'Failures',
             'type': 'object',
           }),
           'would_check_in': dict({
@@ -557,7 +509,6 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Would Check In',
             'type': 'array',
           }),
         }),
@@ -577,14 +528,12 @@
       'inputSchema': dict({
         'properties': dict({
         }),
-        'title': 'library_healthArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
         'description': 'Login probe + hold quotas.',
         'properties': dict({
           'account_id': dict({
-            'title': 'Account Id',
             'type': 'integer',
           }),
           'default_pickup_branch': dict({
@@ -597,11 +546,9 @@
               }),
             ]),
             'default': None,
-            'title': 'Default Pickup Branch',
           }),
           'digital_holds': dict({
             'description': "Current count vs. cap, e.g. '3/10'.",
-            'title': 'Digital Holds',
             'type': 'string',
           }),
           'digital_remaining': dict({
@@ -614,19 +561,15 @@
               }),
             ]),
             'default': None,
-            'title': 'Digital Remaining',
           }),
           'library': dict({
-            'title': 'Library',
             'type': 'string',
           }),
           'logged_in': dict({
-            'title': 'Logged In',
             'type': 'boolean',
           }),
           'physical_holds': dict({
             'description': "Current count vs. cap, e.g. '2/unlimited' or '0/0'.",
-            'title': 'Physical Holds',
             'type': 'string',
           }),
         }),
@@ -653,7 +596,6 @@
       'inputSchema': dict({
         'properties': dict({
         }),
-        'title': 'list_branchesArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -663,12 +605,10 @@
             'properties': dict({
               'code': dict({
                 'description': "Branch code, e.g. 'LCY' or '56'.",
-                'title': 'Code',
                 'type': 'string',
               }),
               'name': dict({
                 'description': "Display name, e.g. 'Lake City Branch'.",
-                'title': 'Name',
                 'type': 'string',
               }),
             }),
@@ -685,12 +625,10 @@
             'items': dict({
               '$ref': '#/$defs/Branch',
             }),
-            'title': 'Branches',
             'type': 'array',
           }),
           'library': dict({
             'description': "Library subdomain, e.g. 'seattle'.",
-            'title': 'Library',
             'type': 'string',
           }),
         }),
@@ -713,7 +651,6 @@
       'inputSchema': dict({
         'properties': dict({
         }),
-        'title': 'list_holdsArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -732,7 +669,6 @@
                 ]),
                 'default': None,
                 'description': 'Primary creator, from the joined bib record.',
-                'title': 'Author',
               }),
               'expiry': dict({
                 'anyOf': list([
@@ -744,7 +680,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Expiry',
               }),
               'format': dict({
                 'anyOf': list([
@@ -757,10 +692,8 @@
                 ]),
                 'default': None,
                 'description': "Format facet, e.g. 'BK', 'MUSIC_CD', 'EBOOK'.",
-                'title': 'Format',
               }),
               'hold_id': dict({
-                'title': 'Hold Id',
                 'type': 'string',
               }),
               'jacket': dict({
@@ -785,7 +718,6 @@
                 ]),
                 'default': None,
                 'description': "'PHYSICAL' or 'DIGITAL'.",
-                'title': 'Material Type',
               }),
               'metadata_id': dict({
                 'anyOf': list([
@@ -798,7 +730,6 @@
                 ]),
                 'default': None,
                 'description': 'Bib id.',
-                'title': 'Metadata Id',
               }),
               'pickup_branch': dict({
                 'anyOf': list([
@@ -811,7 +742,6 @@
                 ]),
                 'default': None,
                 'description': 'Branch code; null for digital holds.',
-                'title': 'Pickup Branch',
               }),
               'placed': dict({
                 'anyOf': list([
@@ -824,7 +754,6 @@
                 ]),
                 'default': None,
                 'description': 'ISO date the hold was placed.',
-                'title': 'Placed',
               }),
               'position': dict({
                 'anyOf': list([
@@ -837,7 +766,6 @@
                 ]),
                 'default': None,
                 'description': 'Position in the holds queue (1 = front).',
-                'title': 'Position',
               }),
               'status': dict({
                 'anyOf': list([
@@ -850,7 +778,6 @@
                 ]),
                 'default': None,
                 'description': "'NOT_YET_AVAILABLE', 'READY_FOR_PICKUP', etc.",
-                'title': 'Status',
               }),
               'title': dict({
                 'anyOf': list([
@@ -862,7 +789,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
               'url': dict({
                 'anyOf': list([
@@ -875,7 +801,6 @@
                 ]),
                 'default': None,
                 'description': 'Catalog record page URL for this title.',
-                'title': 'Url',
               }),
               'year': dict({
                 'anyOf': list([
@@ -888,7 +813,6 @@
                 ]),
                 'default': None,
                 'description': 'Publication date as printed.',
-                'title': 'Year',
               }),
             }),
             'required': list([
@@ -916,7 +840,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Large',
               }),
               'local_url': dict({
                 'anyOf': list([
@@ -929,7 +852,6 @@
                 ]),
                 'default': None,
                 'description': 'Library-uploaded override, when present. Prefer over Syndetics.',
-                'title': 'Local Url',
               }),
               'medium': dict({
                 'anyOf': list([
@@ -941,7 +863,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Medium',
               }),
               'small': dict({
                 'anyOf': list([
@@ -953,7 +874,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Small',
               }),
             }),
             'title': 'Jacket',
@@ -962,14 +882,12 @@
         }),
         'properties': dict({
           'count': dict({
-            'title': 'Count',
             'type': 'integer',
           }),
           'holds': dict({
             'items': dict({
               '$ref': '#/$defs/Hold',
             }),
-            'title': 'Holds',
             'type': 'array',
           }),
           'library': dict({
@@ -983,7 +901,6 @@
             ]),
             'default': None,
             'description': "Library display name, e.g. 'Seattle Public Library'.",
-            'title': 'Library',
           }),
           'more_url': dict({
             'anyOf': list([
@@ -996,7 +913,6 @@
             ]),
             'default': None,
             'description': "Catalog holds page URL for a 'view all' link.",
-            'title': 'More Url',
           }),
         }),
         'required': list([
@@ -1018,7 +934,6 @@
       'inputSchema': dict({
         'properties': dict({
         }),
-        'title': 'list_loansArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -1042,7 +957,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Large',
               }),
               'local_url': dict({
                 'anyOf': list([
@@ -1055,7 +969,6 @@
                 ]),
                 'default': None,
                 'description': 'Library-uploaded override, when present. Prefer over Syndetics.',
-                'title': 'Local Url',
               }),
               'medium': dict({
                 'anyOf': list([
@@ -1067,7 +980,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Medium',
               }),
               'small': dict({
                 'anyOf': list([
@@ -1079,7 +991,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Small',
               }),
             }),
             'title': 'Jacket',
@@ -1093,7 +1004,6 @@
                 'items': dict({
                   'type': 'string',
                 }),
-                'title': 'Actions',
                 'type': 'array',
               }),
               'author': dict({
@@ -1107,7 +1017,6 @@
                 ]),
                 'default': None,
                 'description': 'Primary creator, from the joined bib record.',
-                'title': 'Author',
               }),
               'branch': dict({
                 'anyOf': list([
@@ -1119,7 +1028,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Branch',
               }),
               'call_number': dict({
                 'anyOf': list([
@@ -1131,10 +1039,8 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Call Number',
               }),
               'checkout_id': dict({
-                'title': 'Checkout Id',
                 'type': 'string',
               }),
               'due': dict({
@@ -1148,7 +1054,6 @@
                 ]),
                 'default': None,
                 'description': 'ISO date due back.',
-                'title': 'Due',
               }),
               'format': dict({
                 'anyOf': list([
@@ -1161,7 +1066,6 @@
                 ]),
                 'default': None,
                 'description': "Format facet, e.g. 'BK', 'MUSIC_CD', 'EBOOK'.",
-                'title': 'Format',
               }),
               'jacket': dict({
                 'anyOf': list([
@@ -1184,7 +1088,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Material Type',
               }),
               'metadata_id': dict({
                 'anyOf': list([
@@ -1196,12 +1099,10 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Metadata Id',
               }),
               'times_renewed': dict({
                 'default': 0,
                 'description': 'How many times this checkout has already been renewed.',
-                'title': 'Times Renewed',
                 'type': 'integer',
               }),
               'title': dict({
@@ -1214,7 +1115,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
               'url': dict({
                 'anyOf': list([
@@ -1227,7 +1127,6 @@
                 ]),
                 'default': None,
                 'description': 'Catalog record page URL for this title.',
-                'title': 'Url',
               }),
               'year': dict({
                 'anyOf': list([
@@ -1240,7 +1139,6 @@
                 ]),
                 'default': None,
                 'description': 'Publication date as printed.',
-                'title': 'Year',
               }),
             }),
             'required': list([
@@ -1252,7 +1150,6 @@
         }),
         'properties': dict({
           'count': dict({
-            'title': 'Count',
             'type': 'integer',
           }),
           'library': dict({
@@ -1266,13 +1163,11 @@
             ]),
             'default': None,
             'description': "Library display name, e.g. 'Seattle Public Library'.",
-            'title': 'Library',
           }),
           'loans': dict({
             'items': dict({
               '$ref': '#/$defs/Loan',
             }),
-            'title': 'Loans',
             'type': 'array',
           }),
           'more_url': dict({
@@ -1286,7 +1181,6 @@
             ]),
             'default': None,
             'description': "Catalog checkouts page URL for a 'view all' link.",
-            'title': 'More Url',
           }),
         }),
         'required': list([
@@ -1311,19 +1205,16 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Bib Ids',
             'type': 'array',
           }),
           'delay_seconds': dict({
             'default': 1.0,
-            'title': 'Delay Seconds',
             'type': 'number',
           }),
         }),
         'required': list([
           'bib_ids',
         ]),
-        'title': 'place_digital_holdArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -1340,7 +1231,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Expiry',
               }),
               'hold_id': dict({
                 'anyOf': list([
@@ -1352,7 +1242,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Hold Id',
               }),
               'material_type': dict({
                 'anyOf': list([
@@ -1364,7 +1253,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Material Type',
               }),
               'pickup_branch': dict({
                 'anyOf': list([
@@ -1376,7 +1264,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Pickup Branch',
               }),
               'position': dict({
                 'anyOf': list([
@@ -1388,7 +1275,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Position',
               }),
               'status': dict({
                 'anyOf': list([
@@ -1400,10 +1286,8 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Status',
               }),
               'success': dict({
-                'title': 'Success',
                 'type': 'boolean',
               }),
               'title': dict({
@@ -1416,7 +1300,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
             }),
             'required': list([
@@ -1439,7 +1322,6 @@
               'type': 'string',
             }),
             'description': 'Bib-id-keyed map of failure reasons.',
-            'title': 'Failures',
             'type': 'object',
           }),
           'placed': dict({
@@ -1447,7 +1329,6 @@
               '$ref': '#/$defs/PlaceHoldResult',
             }),
             'description': 'Map of bib_id → per-item hold result.',
-            'title': 'Placed',
             'type': 'object',
           }),
         }),
@@ -1470,12 +1351,10 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Bib Ids',
             'type': 'array',
           }),
           'delay_seconds': dict({
             'default': 1.0,
-            'title': 'Delay Seconds',
             'type': 'number',
           }),
           'pickup_branch': dict({
@@ -1488,13 +1367,11 @@
               }),
             ]),
             'default': None,
-            'title': 'Pickup Branch',
           }),
         }),
         'required': list([
           'bib_ids',
         ]),
-        'title': 'place_holdArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -1511,7 +1388,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Expiry',
               }),
               'hold_id': dict({
                 'anyOf': list([
@@ -1523,7 +1399,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Hold Id',
               }),
               'material_type': dict({
                 'anyOf': list([
@@ -1535,7 +1410,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Material Type',
               }),
               'pickup_branch': dict({
                 'anyOf': list([
@@ -1547,7 +1421,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Pickup Branch',
               }),
               'position': dict({
                 'anyOf': list([
@@ -1559,7 +1432,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Position',
               }),
               'status': dict({
                 'anyOf': list([
@@ -1571,10 +1443,8 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Status',
               }),
               'success': dict({
-                'title': 'Success',
                 'type': 'boolean',
               }),
               'title': dict({
@@ -1587,7 +1457,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
             }),
             'required': list([
@@ -1611,7 +1480,6 @@
               'type': 'string',
             }),
             'description': 'Failed placements, keyed by `bib_id` → reason.',
-            'title': 'Failures',
             'type': 'object',
           }),
           'placed': dict({
@@ -1619,7 +1487,6 @@
               '$ref': '#/$defs/PlaceHoldResult',
             }),
             'description': 'Successful placements, keyed by `bib_id`.',
-            'title': 'Placed',
             'type': 'object',
           }),
         }),
@@ -1639,7 +1506,6 @@
       'inputSchema': dict({
         'properties': dict({
         }),
-        'title': 'ready_for_pickupArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -1658,7 +1524,6 @@
                 ]),
                 'default': None,
                 'description': 'Primary creator, from the joined bib record.',
-                'title': 'Author',
               }),
               'expiry': dict({
                 'anyOf': list([
@@ -1670,7 +1535,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Expiry',
               }),
               'format': dict({
                 'anyOf': list([
@@ -1683,10 +1547,8 @@
                 ]),
                 'default': None,
                 'description': "Format facet, e.g. 'BK', 'MUSIC_CD', 'EBOOK'.",
-                'title': 'Format',
               }),
               'hold_id': dict({
-                'title': 'Hold Id',
                 'type': 'string',
               }),
               'jacket': dict({
@@ -1711,7 +1573,6 @@
                 ]),
                 'default': None,
                 'description': "'PHYSICAL' or 'DIGITAL'.",
-                'title': 'Material Type',
               }),
               'metadata_id': dict({
                 'anyOf': list([
@@ -1724,7 +1585,6 @@
                 ]),
                 'default': None,
                 'description': 'Bib id.',
-                'title': 'Metadata Id',
               }),
               'pickup_branch': dict({
                 'anyOf': list([
@@ -1737,7 +1597,6 @@
                 ]),
                 'default': None,
                 'description': 'Branch code; null for digital holds.',
-                'title': 'Pickup Branch',
               }),
               'placed': dict({
                 'anyOf': list([
@@ -1750,7 +1609,6 @@
                 ]),
                 'default': None,
                 'description': 'ISO date the hold was placed.',
-                'title': 'Placed',
               }),
               'position': dict({
                 'anyOf': list([
@@ -1763,7 +1621,6 @@
                 ]),
                 'default': None,
                 'description': 'Position in the holds queue (1 = front).',
-                'title': 'Position',
               }),
               'status': dict({
                 'anyOf': list([
@@ -1776,7 +1633,6 @@
                 ]),
                 'default': None,
                 'description': "'NOT_YET_AVAILABLE', 'READY_FOR_PICKUP', etc.",
-                'title': 'Status',
               }),
               'title': dict({
                 'anyOf': list([
@@ -1788,7 +1644,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
               'url': dict({
                 'anyOf': list([
@@ -1801,7 +1656,6 @@
                 ]),
                 'default': None,
                 'description': 'Catalog record page URL for this title.',
-                'title': 'Url',
               }),
               'year': dict({
                 'anyOf': list([
@@ -1814,7 +1668,6 @@
                 ]),
                 'default': None,
                 'description': 'Publication date as printed.',
-                'title': 'Year',
               }),
             }),
             'required': list([
@@ -1842,7 +1695,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Large',
               }),
               'local_url': dict({
                 'anyOf': list([
@@ -1855,7 +1707,6 @@
                 ]),
                 'default': None,
                 'description': 'Library-uploaded override, when present. Prefer over Syndetics.',
-                'title': 'Local Url',
               }),
               'medium': dict({
                 'anyOf': list([
@@ -1867,7 +1718,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Medium',
               }),
               'small': dict({
                 'anyOf': list([
@@ -1879,7 +1729,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Small',
               }),
             }),
             'title': 'Jacket',
@@ -1888,14 +1737,12 @@
         }),
         'properties': dict({
           'count': dict({
-            'title': 'Count',
             'type': 'integer',
           }),
           'holds': dict({
             'items': dict({
               '$ref': '#/$defs/Hold',
             }),
-            'title': 'Holds',
             'type': 'array',
           }),
           'library': dict({
@@ -1909,7 +1756,6 @@
             ]),
             'default': None,
             'description': "Library display name, e.g. 'Seattle Public Library'.",
-            'title': 'Library',
           }),
           'more_url': dict({
             'anyOf': list([
@@ -1922,7 +1768,6 @@
             ]),
             'default': None,
             'description': "Catalog holds page URL for a 'view all' link.",
-            'title': 'More Url',
           }),
         }),
         'required': list([
@@ -1947,19 +1792,16 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Checkout Ids',
             'type': 'array',
           }),
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
         }),
         'required': list([
           'checkout_ids',
         ]),
-        'title': 'renew_loanArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -1967,7 +1809,6 @@
         'properties': dict({
           'dry_run': dict({
             'default': False,
-            'title': 'Dry Run',
             'type': 'boolean',
           }),
           'failures': dict({
@@ -1975,7 +1816,6 @@
               'type': 'string',
             }),
             'description': 'Checkout-id-keyed map of failure reasons.',
-            'title': 'Failures',
             'type': 'object',
           }),
           'renewed': dict({
@@ -1983,7 +1823,6 @@
               'type': 'string',
             }),
             'description': 'Map of checkout_id → new ISO due date for items that renewed successfully.',
-            'title': 'Renewed',
             'type': 'object',
           }),
           'would_renew': dict({
@@ -1991,7 +1830,6 @@
             'items': dict({
               'type': 'string',
             }),
-            'title': 'Would Renew',
             'type': 'array',
           }),
         }),
@@ -2020,15 +1858,12 @@
               }),
             ]),
             'default': None,
-            'title': 'Format',
           }),
           'page': dict({
             'default': 1,
-            'title': 'Page',
             'type': 'integer',
           }),
           'query': dict({
-            'title': 'Query',
             'type': 'string',
           }),
           'sort_by': dict({
@@ -2041,13 +1876,11 @@
               }),
             ]),
             'default': None,
-            'title': 'Sort By',
           }),
         }),
         'required': list([
           'query',
         ]),
-        'title': 'searchArguments',
         'type': 'object',
       }),
       'outputSchema': dict({
@@ -2059,7 +1892,6 @@
                 'items': dict({
                   'type': 'string',
                 }),
-                'title': 'Authors',
                 'type': 'array',
               }),
               'availability_status': dict({
@@ -2073,7 +1905,6 @@
                 ]),
                 'default': None,
                 'description': "Aggregate copy status, 'AVAILABLE' / 'UNAVAILABLE'.",
-                'title': 'Availability Status',
               }),
               'available_copies': dict({
                 'anyOf': list([
@@ -2085,11 +1916,9 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Available Copies',
               }),
               'bib_id': dict({
                 'description': "BiblioCommons bib id, e.g. 'S30C3857930'.",
-                'title': 'Bib Id',
                 'type': 'string',
               }),
               'call_number': dict({
@@ -2102,7 +1931,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Call Number',
               }),
               'format': dict({
                 'anyOf': list([
@@ -2115,7 +1943,6 @@
                 ]),
                 'default': None,
                 'description': "Format facet, e.g. 'MUSIC_CD', 'BK', 'EBOOK'.",
-                'title': 'Format',
               }),
               'held_copies': dict({
                 'anyOf': list([
@@ -2127,7 +1954,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Held Copies',
               }),
               'jacket': dict({
                 'anyOf': list([
@@ -2150,7 +1976,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Subtitle',
               }),
               'title': dict({
                 'anyOf': list([
@@ -2162,7 +1987,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Title',
               }),
               'total_copies': dict({
                 'anyOf': list([
@@ -2174,7 +1998,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Total Copies',
               }),
               'url': dict({
                 'anyOf': list([
@@ -2187,7 +2010,6 @@
                 ]),
                 'default': None,
                 'description': 'Catalog record page URL for this title.',
-                'title': 'Url',
               }),
               'year': dict({
                 'anyOf': list([
@@ -2200,7 +2022,6 @@
                 ]),
                 'default': None,
                 'description': 'Publication date as printed.',
-                'title': 'Year',
               }),
             }),
             'required': list([
@@ -2228,7 +2049,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Large',
               }),
               'local_url': dict({
                 'anyOf': list([
@@ -2241,7 +2061,6 @@
                 ]),
                 'default': None,
                 'description': 'Library-uploaded override, when present. Prefer over Syndetics.',
-                'title': 'Local Url',
               }),
               'medium': dict({
                 'anyOf': list([
@@ -2253,7 +2072,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Medium',
               }),
               'small': dict({
                 'anyOf': list([
@@ -2265,7 +2083,6 @@
                   }),
                 ]),
                 'default': None,
-                'title': 'Small',
               }),
             }),
             'title': 'Jacket',
@@ -2285,7 +2102,6 @@
             ]),
             'default': None,
             'description': "Library display name, e.g. 'Seattle Public Library'.",
-            'title': 'Library',
           }),
           'more_url': dict({
             'anyOf': list([
@@ -2298,7 +2114,6 @@
             ]),
             'default': None,
             'description': "Catalog search page URL for a 'see all' link.",
-            'title': 'More Url',
           }),
           'page': dict({
             'anyOf': list([
@@ -2311,7 +2126,6 @@
             ]),
             'default': None,
             'description': '1-indexed current page.',
-            'title': 'Page',
           }),
           'pages': dict({
             'anyOf': list([
@@ -2324,13 +2138,11 @@
             ]),
             'default': None,
             'description': 'Total page count.',
-            'title': 'Pages',
           }),
           'results': dict({
             'items': dict({
               '$ref': '#/$defs/BibSummary',
             }),
-            'title': 'Results',
             'type': 'array',
           }),
           'total': dict({
@@ -2344,7 +2156,6 @@
             ]),
             'default': None,
             'description': 'Total matching bibs.',
-            'title': 'Total',
           }),
         }),
         'title': 'SearchResult',
