@@ -57,6 +57,22 @@ def _assert_unsafe_updates_are_approval_gated(renovate: dict) -> None:
         assert terminal["automerge"] is False
 
 
+def _assert_security_only_tier(renovate: dict) -> None:
+    """Security-only maintenance tier (PAT-448): Renovate opens no routine PRs."""
+    package_rules = renovate["packageRules"]
+    assert package_rules[0] == {
+        "description": (
+            "Security-only tier (PAT-448): no routine version updates. Dependabot"
+            " security updates own vulnerability fixes, so Renovate opens no PRs"
+            " here."
+        ),
+        "matchPackageNames": ["*"],
+        "enabled": False,
+    }
+    assert not any(rule.get("enabled") is True for rule in package_rules)
+    assert renovate["lockFileMaintenance"]["enabled"] is False
+
+
 def _assert_automerge_release_ages(renovate: dict) -> None:
     expected_ages = {"pep621": "7 days", "github-actions": "14 days"}
 
@@ -149,8 +165,15 @@ def test_ci_tools_do_not_float() -> None:
         for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
     )
 
+    ci, _ = _workflow("ci.yml")
+    pyproject = (ROOT / "pyproject.toml").read_text()
+
     assert "@latest" not in workflows
-    assert "pip install ruff==0.16.3" in workflows
+    assert '"ruff==0.16.3"' in pyproject
+    assert "pip install" not in ci
+    assert ci.count("astral-sh/setup-uv@") == ci.count('version: "0.13.13"') == 3
+    assert ci.count("uv sync --locked") == 3
+    assert ci.count("uv run") == ci.count("uv run --locked")
     assert workflows.count("pip install build==1.5.0") == 2
     assert workflows.count("version: 0.4.83") == 2
 
@@ -172,7 +195,7 @@ def test_routine_updater_ownership_is_disjoint_and_fail_closed() -> None:
     assert renovate["internalChecksFilter"] == "strict"
     assert renovate["vulnerabilityAlerts"] == {"enabled": False}
     assert renovate["lockFileMaintenance"] == {
-        "enabled": True,
+        "enabled": False,
         "schedule": ["before 6am on monday"],
         "dependencyDashboardApproval": True,
         "automerge": False,
@@ -250,6 +273,7 @@ def test_routine_updater_ownership_is_disjoint_and_fail_closed() -> None:
 
     _assert_unsafe_updates_are_approval_gated(renovate)
     _assert_automerge_release_ages(renovate)
+    _assert_security_only_tier(renovate)
 
 
 def test_unsafe_update_gate_rejects_narrowing_and_late_overrides() -> None:
