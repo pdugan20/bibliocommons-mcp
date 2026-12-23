@@ -39,8 +39,6 @@ build-web:
 	cd web && npm install
 	cd web && npm run build:bundles
 
-# The typecheck uses TypeScript 7, installed as typescript7. The typescript
-# package stays on 6 for typescript-eslint, which needs a version below 6.1.
 lint-web:
 	cd web && npm run lint
 	cd web && npm run typecheck
