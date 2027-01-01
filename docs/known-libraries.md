@@ -4,6 +4,7 @@ The same gateway endpoints serve every BiblioCommons-powered library; most shoul
 
 | Library                      | Subdomain | Status     |
 | ---------------------------- | --------- | ---------- |
+| King County Library System   | `kcls`    | read-only  |
 | Seattle Public Library       | `seattle` | end-to-end |
 | San Francisco Public Library | `sfpl`    | read-only  |
 

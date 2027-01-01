@@ -54,6 +54,7 @@ If your library uses BiblioCommons, the catalog lives at `{your-library}.biblioc
 
 | Library                       | Subdomain |
 | ----------------------------- | --------- |
+| King County Library System    | `kcls`    |
 | Seattle Public Library        | `seattle` |
 | San Francisco Public Library  | `sfpl`    |
 | Boston Public Library         | `bpl`     |
@@ -66,12 +67,18 @@ If you visit `{name}.bibliocommons.com` and see the catalog interface, you've go
 
 ## Branches
 
-`default_pickup_branch` accepts either a name or a library-specific code. The resolver is case-insensitive and matches substrings:
+`default_pickup_branch` accepts a name or a library-specific code. The resolver checks codes first, then exact names, then partial names. Name matching ignores case.
 
 - `"Lake City"` → `LCY`
 - `"lake city"` → `LCY`
 - `"LCY"` → `LCY`
 - `"Ballard"` → `BAL` (prefers the regular branch over `LOCK7`, its locker variant)
+- At KCLS, `"Redmond"` → `1533` even though Redmond Ridge also matches.
+- At KCLS, `"Bothell"` → `1493`. Use `"Bothell Lockers"` or `"156"` for locker pickup.
+
+During setup, a number in the displayed menu selects that row. Other numbers
+are looked up as branch codes. If a code overlaps a menu number, enter the
+branch name. Quote numeric codes in TOML, for example `default_pickup_branch = "1493"`.
 
 Codes vary by library: Seattle uses values such as `LCY`, while Chicago uses
 numeric values such as `56`. Run `list_branches` to see the valid codes.

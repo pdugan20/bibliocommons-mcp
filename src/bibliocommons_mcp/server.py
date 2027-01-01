@@ -638,6 +638,7 @@ def _clean_branch(name: str | None) -> str | None:
 # Friendly library names for the card header. The gateway JSON doesn't carry
 # one; fall back to a title-cased subdomain for libraries not listed here.
 _LIBRARY_NAMES = {
+    "kcls": "King County Library System",
     "seattle": "Seattle Public Library",
     "sfpl": "San Francisco Public Library",
 }
