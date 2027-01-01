@@ -13,7 +13,9 @@ import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from bibliocommons_mcp.credentials import InMemoryCredentialStore
+import bibliocommons_mcp.server as srv
+from bibliocommons_mcp.cache import TTLCache
+from bibliocommons_mcp.credentials import InMemoryCredentialStore, UserCredentials
 from bibliocommons_mcp.web_settings import (
     AccountSettings,
     WebSettingsConfig,
@@ -109,6 +111,10 @@ def test_callback_then_form_renders():
     r = tc.get("/account")
     assert r.status_code == 200
     assert "Connect your library card" in r.text
+    assert "King County Library System" in r.text and "kcls" in r.text
+    assert 'name="viewport"' in r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
 def test_save_validates_and_stores():
@@ -182,8 +188,27 @@ def test_env_derives_public_base_from_resource(monkeypatch):
     cfg = web_settings_from_env()
     assert cfg is not None
     assert cfg.public_base == "https://getbiblio.app"
+    assert cfg.account_url == "https://getbiblio.app/account"
     assert cfg.redirect_uri == "https://getbiblio.app/account/callback"
     assert cfg.session_secret  # derived from api key
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://library.example",
+        "https://user@library.example",
+        "https://[",
+        "https://library.example/path",
+        "https://library.example?next=/other",
+    ],
+)
+def test_invalid_browser_origin_rejected(monkeypatch, url):
+    monkeypatch.setenv("WORKOS_CLIENT_ID", "client_x")
+    monkeypatch.setenv("WORKOS_API_KEY", "sk_test_x")
+    monkeypatch.setenv("BIBLIOCOMMONS_MCP_PUBLIC_URL", url)
+    with pytest.raises(WebSettingsConfigError, match="HTTPS origin"):
+        web_settings_from_env()
 
 
 def test_env_missing_public_base_raises(monkeypatch):
@@ -196,6 +221,68 @@ def test_env_missing_public_base_raises(monkeypatch):
 
 
 FORM = {"library": "seattle", "card": "12345", "pin": "6789"}
+
+
+def test_disconnect_forgets_only_browser_subject(monkeypatch):
+    store = InMemoryCredentialStore()
+    cache = TTLCache(ttl=300, maxsize=10)
+    monkeypatch.setattr(srv, "_user_clients", cache)
+    monkeypatch.setattr(srv, "_cred_store", store)
+    monkeypatch.delenv("BIBLIOCOMMONS_MCP_SINGLE_USER", raising=False)
+    tc = _make(store, changed=srv._forget_user_client)
+    _authenticate(tc)
+    other = UserCredentials(library="sfpl")
+    store.put("another", other)
+    cache.put("another", "another-session")
+    cache.put("user_42", "old-session")
+    saved = tc.post("/account", data={**FORM, "library": "kcls"})
+    assert saved.history[0].status_code == 303
+    assert 'action="/account/logout"' in saved.text
+    assert cache.get("user_42") is None
+    cache.put("user_42", "new-session")
+    response = tc.post("/account/logout", data={"subject": "another"})
+    assert response.status_code == 200 and "Card disconnected" in response.text
+    assert store.get("user_42") is None
+    assert cache.get("user_42") is None
+    assert "bc_session" not in tc.cookies
+    assert store.get("another") is other
+    assert cache.get("another") == "another-session"
+    with pytest.raises(srv.NotAuthenticatedError, match="No library account"):
+        srv._ensure_user_client("user_42")
+
+
+def test_disconnecting_requires_session_and_same_origin():
+    store = InMemoryCredentialStore()
+    changed = []
+    tc = _make(store, changed=changed.append)
+    creds = UserCredentials(library="kcls")
+    store.put("user_42", creds)
+    path = "/account/logout"
+    assert tc.post(path, follow_redirects=False).status_code == 303
+    _authenticate(tc)
+    assert tc.get(path).status_code == 405
+    assert tc.post(path, headers={"origin": "https://other.example"}).status_code == 403
+    assert store.get("user_42") is creds
+    assert not changed
+
+
+def test_no_echo_and_failed_replacement_keeps_previous_card():
+    async def validate(library, card, pin):
+        if library != "kcls":
+            raise ValueError(f"Failed to authenticate {card} {pin}")
+
+    store = InMemoryCredentialStore()
+    tc = _make(store, validate=validate)
+    _authenticate(tc)
+    saved = tc.post("/account", data={**FORM, "library": "kcls"})
+    previous = store.get("user_42")
+    failed = tc.post("/account", data=FORM)
+    assert failed.status_code == 400 and "still connected" in failed.text
+    assert store.get("user_42") is previous
+    for page in (saved, failed, tc.get("/account")):
+        assert FORM["card"] not in page.text
+        assert FORM["pin"] not in page.text
+        assert page.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize(
