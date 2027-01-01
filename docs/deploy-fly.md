@@ -75,10 +75,30 @@ fly secrets set BIBLIOCOMMONS_MCP_OWNER_SUBJECTS=user_01YOURID
 ```
 
 Until that's set, single-user mode is fail-safe — nobody gets the card. After
-it, only your WorkOS id reaches it. (For genuine multi-user instead, drop
-`BIBLIOCOMMONS_MCP_SINGLE_USER`, set `WORKOS_API_KEY` + the
-`https://getbiblio.app/account/callback` redirect URI, and users self-serve at
-`/account`.)
+it, only your WorkOS id reaches it.
+
+### Multi-user setup in a browser or on iOS
+
+Use one HTTPS origin and one server process. Keep `WORKOS_CLIENT_ID` and
+the WorkOS resource indicator. Remove `BIBLIOCOMMONS_MCP_SINGLE_USER`,
+`BIBLIOCOMMONS_CARD` and `BIBLIOCOMMONS_PIN`. Set `WORKOS_API_KEY` as a
+server secret. For example, replace `library.example` with your host in
+these settings.
+
+- Set `BIBLIOCOMMONS_MCP_PUBLIC_URL` to `https://library.example`.
+- Set `BIBLIOCOMMONS_MCP_RESOURCE` to `https://library.example/mcp`.
+- Register `https://library.example/account/callback` in WorkOS.
+
+When a tool reports a missing card, open the connector's `/account` link
+in Safari or another browser. Sign in with the same WorkOS account you
+used for the connector. Enter the library subdomain (`kcls` for King
+County Library System), card number and PIN only in that form. Return to
+chat and retry the request.
+
+The server keeps credentials in memory across browser sessions. A restart
+requires reconnecting. To remove the card and cached library session, visit
+`/account` and choose **Disconnect card and sign out**. This leaves holds
+and loans unchanged.
 
 ## 5. Add the connector in Claude
 

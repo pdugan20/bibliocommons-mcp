@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 import bibliocommons_mcp.server as srv
 from bibliocommons_mcp.cache import TTLCache
 from bibliocommons_mcp.credentials import InMemoryCredentialStore, UserCredentials
+from bibliocommons_mcp.web_settings import web_settings_from_env
 
 
 class _FakeClient:
@@ -51,6 +52,32 @@ def test_unprovisioned_subject_gets_setup_error(multiuser):
     multiuser("user_new")
     with pytest.raises(ToolError, match="No library account is configured"):
         srv.list_holds()
+
+
+def test_setup_uses_registered_browser_origin(multiuser, monkeypatch):
+    monkeypatch.setenv("WORKOS_CLIENT_ID", "client_test")
+    monkeypatch.setenv("WORKOS_API_KEY", "test-key")
+    monkeypatch.setenv("BIBLIOCOMMONS_MCP_PUBLIC_URL", "https://library.example/")
+    monkeypatch.setenv("BIBLIOCOMMONS_MCP_SETTINGS_URL", "https://old.example")
+    monkeypatch.setattr(srv, "_web_settings_cfg", web_settings_from_env())
+    multiuser("subject_for_setup")
+    with pytest.raises(ToolError) as exc:
+        srv.list_loans()
+    message = str(exc.value)
+    assert "https://library.example/account" in message
+    assert "Never share a card number or PIN in chat" in message
+    for private in ("old.example", "subject_for_setup", "test-key"):
+        assert private not in message
+
+
+@pytest.mark.parametrize("url", ["", "http://example.org/account"])
+def test_setup_without_secure_link_refers_to_operator(multiuser, monkeypatch, url):
+    monkeypatch.setattr(srv, "_web_settings_cfg", None)
+    monkeypatch.setenv("BIBLIOCOMMONS_MCP_SETTINGS_URL", url)
+    multiuser("user_new")
+    with pytest.raises(ToolError, match="operator") as exc:
+        srv.list_holds()
+    assert "http://" not in str(exc.value)
 
 
 def test_setup_error_includes_settings_url(multiuser, monkeypatch):

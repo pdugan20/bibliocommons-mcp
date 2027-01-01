@@ -1,13 +1,13 @@
 """Browser settings page (`/account`) for capturing per-user library credentials.
 
-In multi-user mode the WorkOS bearer token (used by Claude) only proves *who*
+In multi-user mode the WorkOS bearer token used by an MCP client proves *who*
 the user is — it doesn't carry their library card/PIN. This module serves a
 small web page where a user logs in with WorkOS in a browser and enters their
 library + card + PIN, which is validated against BiblioCommons and stored in
 the per-user store keyed on the same WorkOS subject the token verifier uses.
 
 Why a web page (not MCP elicitation): the PIN goes straight to this server over
-TLS, never through Claude's wire. Per the per-session model the store is
+TLS, never through chat. Per the per-session model the store is
 in-memory and the raw PIN is never persisted to disk.
 
 Enabled only when WorkOS is configured *with an API key* (browser code exchange
@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html
 import json
 import logging
 import os
@@ -76,8 +77,12 @@ class WebSettingsConfig:
     cookie_secure: bool = True
 
     @property
+    def account_url(self) -> str:
+        return f"{self.public_base.rstrip('/')}/account"
+
+    @property
     def redirect_uri(self) -> str:
-        return f"{self.public_base.rstrip('/')}/account/callback"
+        return f"{self.account_url}/callback"
 
 
 def web_settings_from_env() -> WebSettingsConfig | None:
@@ -105,6 +110,24 @@ def web_settings_from_env() -> WebSettingsConfig | None:
             "account settings page needs a public origin: set "
             "BIBLIOCOMMONS_MCP_PUBLIC_URL (e.g. https://getbiblio.app) or a "
             "BIBLIOCOMMONS_MCP_RESOURCE ending in /mcp."
+        )
+    try:
+        public = urllib.parse.urlsplit(public_base)
+        valid = (
+            public.scheme == "https"
+            and public.hostname
+            and public.username is None
+            and public.path in {"", "/"}
+            and not public.query
+            and not public.fragment
+            and _origin_of(public_base)
+            and not re.search(r"[\\\s?#]", public_base)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise WebSettingsConfigError(
+            "The public origin for browser setup must be an HTTPS origin."
         )
     session_secret = (
         os.environ.get("WEB_SESSION_SECRET")
@@ -175,6 +198,7 @@ class AccountSettings:
         self._exchange = exchange_code or self._default_exchange
         self._validate = validate_credentials or self._default_validate
         self._on_credentials_changed = on_credentials_changed
+        self._pending_saves: dict[str, object] = {}
 
     @property
     def routes(self) -> list[Route]:
@@ -248,6 +272,11 @@ class AccountSettings:
             "This form must be submitted from the account page.", status_code=403
         )
 
+    async def _invalidate_client(self, subject: str) -> None:
+        if self._on_credentials_changed is not None:
+            # The callback can wait for an in-flight login in another thread.
+            await anyio.to_thread.run_sync(self._on_credentials_changed, subject)
+
     # --- handlers ---
 
     async def login(self, request):
@@ -288,7 +317,7 @@ class AccountSettings:
         try:
             subject = await self._exchange(code)
         except Exception:
-            logger.warning("WorkOS code exchange failed", exc_info=True)
+            logger.warning("WorkOS code exchange failed")
             return PlainTextResponse(
                 "Sign-in failed. Please try again.", status_code=400
             )
@@ -307,35 +336,42 @@ class AccountSettings:
         if not subject:
             return RedirectResponse("/account/login", status_code=302)
 
-        if request.method == "POST":
-            if not self._is_same_origin(request):
-                return self._forbidden()
+        if request.method != "POST":
+            return _page(configured=self.store.get(subject) is not None)
+        if not self._is_same_origin(request):
+            return self._forbidden()
+
+        # A disconnect or newer submission supersedes this request while we
+        # await the form or the library. Never hold a lock across those awaits.
+        attempt = object()
+        self._pending_saves[subject] = attempt
+        try:
             form = await request.form()
+            configured = self.store.get(subject) is not None
             library = (form.get("library") or "").strip().lower()
             card = (form.get("card") or "").strip()
             pin = (form.get("pin") or "").strip()
             if not (library and card and pin):
-                return HTMLResponse(
-                    _page(error="Library, card number, and PIN are all required."),
-                    status_code=400,
+                return _page(
+                    configured=configured,
+                    error="Library, card number, and PIN are all required.",
                 )
             if not _LIBRARY_RE.fullmatch(library):
-                return HTMLResponse(
-                    _page(
-                        error="Enter just the library's subdomain, like seattle or "
-                        "sfpl."
-                    ),
-                    status_code=400,
+                return _page(
+                    configured=configured,
+                    error="Enter only the library subdomain, such as kcls or seattle.",
                 )
             try:
                 await self._validate(library, card, pin)
             except Exception:
-                return HTMLResponse(
-                    _page(
-                        error="Couldn't sign in to that library with this card and "
-                        "PIN. Double-check them and try again."
-                    ),
-                    status_code=400,
+                return _page(
+                    configured=self.store.get(subject) is not None,
+                    error="Could not sign in. Check the library, card number and PIN.",
+                )
+            if self._pending_saves.get(subject) is not attempt:
+                return PlainTextResponse(
+                    "Account settings changed. Reopen the account page.",
+                    status_code=409,
                 )
             self.store.put(
                 subject,
@@ -350,62 +386,133 @@ class AccountSettings:
                     ),
                 ),
             )
-            if self._on_credentials_changed is not None:
-                self._on_credentials_changed(subject)
-            return HTMLResponse(_page(saved=True))
-
-        return HTMLResponse(_page(configured=self.store.get(subject) is not None))
+            await self._invalidate_client(subject)
+            # Refreshing the page must not replay a credential submission.
+            return RedirectResponse("/account", status_code=303)
+        finally:
+            if self._pending_saves.get(subject) is attempt:
+                del self._pending_saves[subject]
 
     async def logout(self, request):
         if not self._is_same_origin(request):
             return self._forbidden()
-        resp = RedirectResponse("/account/login", status_code=302)
+        subject = self._session_subject(request)
+        if not subject:
+            return RedirectResponse("/account/login", status_code=303)
+        self._pending_saves.pop(subject, None)
+        self.store.delete(subject)
+        await self._invalidate_client(subject)
+        resp = _page(disconnected=True)
         resp.delete_cookie("bc_session", path="/account")
+        resp.delete_cookie("bc_state", path="/account")
         return resp
 
 
-def _page(*, error: str = "", saved: bool = False, configured: bool = False) -> str:
-    """Minimal self-contained HTML for the settings form. No PIN is ever echoed."""
-    banner = ""
-    if saved:
-        banner = (
-            '<p class="ok">Saved. You can close this tab and use the connector.</p>'
-        )
-    elif error:
-        banner = f'<p class="err">{error}</p>'
+_CARD_FORM = """
+<form method="post" action="/account" autocomplete="off">
+ <label for="library">Library subdomain</label>
+ <input id="library" name="library" autocapitalize="none" spellcheck="false"
+        aria-describedby="hint" placeholder="kcls" required>
+ <small id="hint">Use <b>kcls</b> for King County Library System or
+ <b>seattle</b> for Seattle Public Library. For other libraries, enter the
+ part before .bibliocommons.com.</small>
+ <label for="card">Library card number</label>
+ <input id="card" name="card" type="password" inputmode="numeric" required>
+ <label for="pin">PIN</label>
+ <input id="pin" name="pin" type="password" required>
+ <details>
+  <summary>Optional pickup and email settings</summary>
+  <label for="branch">Default pickup branch</label>
+  <input id="branch" name="default_pickup_branch" placeholder="Branch name or code">
+  <label for="email">Email for digital hold notifications</label>
+  <input id="email" name="digital_notification_email" type="email">
+ </details>
+ <button type="submit">Connect card</button>
+</form>
+"""
+
+_STYLE = """
+* { box-sizing:border-box }
+body { margin:0; color:#142f36; background:#f2f5f3; font:1rem/1.5 system-ui,sans-serif }
+main { margin:clamp(1rem,6vw,4rem) auto; padding:0 1rem; max-width:31rem }
+article { padding:clamp(1rem,5vw,2rem); border:1px solid #d6e2dd; border-radius:1rem;
+          background:white }
+header { color:#11675a; font-weight:750; margin-bottom:.85rem }
+h1 { font-size:1.6rem; line-height:1.2; margin:0 }
+p,small,footer { color:#435c61 }
+label,small { display:block }
+label { margin:1rem 0 .4rem; font-weight:600 }
+small,footer { font-size:.9rem; margin-top:.5rem }
+input,button { width:100%; min-height:3rem; font:inherit; border-radius:.6rem;
+               border:1px solid #809994; padding:.65rem .75rem }
+button { background:#0b6658; color:white; border:none; font-weight:650; cursor:pointer }
+summary,a { font-weight:600; color:#0b6658; cursor:pointer }
+summary { padding:.85rem 0 }
+details { margin:.45rem 0 }
+details[open] { margin-bottom:1.25rem }
+:focus-visible { outline:3px solid #216cc4; outline-offset:3px }
+.disconnect { background:white; color:#962919; border:1px solid #d0acaa }
+.error { color:#962919; background:#fff2ef; padding:.75rem; border-radius:.5rem }
+"""
+
+
+def _page(
+    *, error: str = "", configured: bool = False, disconnected: bool = False
+) -> HTMLResponse:
+    """Render only fixed copy and validation messages, never stored form values."""
+    if disconnected:
+        title = "Card disconnected"
+        body = """
+<p>This connector has forgotten your card. Your library holds and loans are
+unchanged.</p>
+<a href="/account">Connect another card</a>"""
     elif configured:
-        banner = '<p class="ok">A library card is on file. Re-submit to update it.</p>'
-    return f"""<!doctype html>
+        title = "Library card connected"
+        message = (
+            "Your previous card is still connected."
+            if error
+            else "Saved. Return to your chat and try your request again."
+        )
+        body = f"""
+<p>{message}</p>
+<details{" open" if error else ""}><summary>Replace card or update settings</summary>
+<p>Enter all details again to replace your current settings.</p>
+{_CARD_FORM}
+</details>
+<form method="post" action="/account/logout">
+ <button class="disconnect" type="submit">Disconnect card and sign out</button>
+</form>"""
+    else:
+        title = "Connect your library card"
+        body = f"""
+<p>Enter your details here in the browser. Never send your card number or
+PIN in chat.</p>
+{_CARD_FORM}"""
+    if error:
+        body = f'<p role="alert" class="error">{html.escape(error)}</p>' + body
+    if not disconnected:
+        body += """
+<footer>This connector stores your details in memory until you disconnect or
+the server restarts. Closing this tab keeps your card connected.</footer>"""
+    return HTMLResponse(
+        f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>getbiblio · library account</title>
-<style>
- body {{ font-family: system-ui, sans-serif; max-width: 32rem;
-        margin: 3rem auto; padding: 0 1rem; }}
- label {{ display:block; margin:.75rem 0 .25rem; font-weight:600; }}
- input {{ width:100%; padding:.5rem; font-size:1rem; box-sizing:border-box; }}
- button {{ margin-top:1.25rem; padding:.6rem 1.2rem; font-size:1rem; }}
- .ok {{ color:#137333; }} .err {{ color:#c5221f; }}
- small {{ color:#555; }}
-</style></head><body>
-<h1>Connect your library card</h1>
-<p>Used only to act on your behalf in the catalog. Your PIN is kept in memory
-for this session and never written to disk.</p>
-{banner}
-<form method="post" action="/account">
- <label>Library subdomain <small>(e.g. seattle, sfpl)</small></label>
- <input name="library" autocomplete="off" required>
- <label>Card number</label>
- <input name="card" autocomplete="off" required>
- <label>PIN</label>
- <input name="pin" type="password" autocomplete="off" required>
- <label>Default pickup branch <small>(optional)</small></label>
- <input name="default_pickup_branch" autocomplete="off">
- <label>Digital notification email <small>(optional)</small></label>
- <input name="digital_notification_email" type="email" autocomplete="off">
- <button type="submit">Save</button>
-</form>
-</body></html>"""
+<title>{title} · getbiblio</title>
+<style>{_STYLE}</style></head>
+<body><main><header>getbiblio</header><article>
+<h1>{title}</h1>{body}
+</article></main></body></html>""",
+        status_code=400 if error else 200,
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "same-origin",
+            "Content-Security-Policy": (
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+            ),
+        },
+    )
 
 
 def register_account_routes(mcp, cfg: WebSettingsConfig, store: CredentialStore, **kw):

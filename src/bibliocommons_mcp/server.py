@@ -102,8 +102,8 @@ Common workflows:
 
 Important constraints:
 
-- One library per server instance; the configured subdomain is fixed
-  at startup.
+- Never ask for a library card number or PIN in chat. If account setup is
+  required, show the browser link from the tool error, when provided.
 - `place_hold` requires physical bibs (CD, book, DVD, ...). For
   available digital items, use `borrow_digital` (immediate borrow).
   For unavailable digital items, use `place_digital_hold` (joins the
@@ -253,6 +253,14 @@ _user_clients: TTLCache[Client] = TTLCache(
 # established clients serialize their own cookie/session traffic.
 _client_creation_lock = RLock()
 
+
+def _forget_user_client(subject: str) -> None:
+    # Wait for any in-flight login so it cannot repopulate the cache after
+    # the browser confirms a disconnect or a change of card.
+    with _client_creation_lock:
+        _user_clients.pop(subject)
+
+
 # Account settings page (/account): browser flow for capturing each user's
 # library credentials into _cred_store. Enabled only when WorkOS is configured
 # with an API key (the browser code exchange needs the confidential secret).
@@ -266,7 +274,7 @@ if _web_settings_cfg is not None:
         mcp,
         _web_settings_cfg,
         _cred_store,
-        on_credentials_changed=_user_clients.pop,
+        on_credentials_changed=_forget_user_client,
     )
     logger.info("account settings page enabled at /account")
 
@@ -400,12 +408,21 @@ def _ensure_single_client() -> Client:
 
 
 def _setup_required_message() -> str:
-    base = (
-        "No library account is configured for your connector yet. Add your "
-        "library, card number, and PIN"
+    url = (
+        _web_settings_cfg.account_url
+        if _web_settings_cfg
+        else os.environ.get("BIBLIOCOMMONS_MCP_SETTINGS_URL")
     )
-    url = os.environ.get("BIBLIOCOMMONS_MCP_SETTINGS_URL")
-    return f"{base} at {url} to use this tool." if url else f"{base} to use this tool."
+    action = (
+        f"Open {url} in your browser and sign in with the same account you used "
+        "for this connector. Then return to chat and try again."
+        if url and url.startswith("https://")
+        else "Contact the connector operator for a secure setup link."
+    )
+    return (
+        f"No library account is configured for your connector yet. {action} "
+        "Never share a card number or PIN in chat."
+    )
 
 
 def _single_user_mode() -> bool:
