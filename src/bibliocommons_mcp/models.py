@@ -154,6 +154,9 @@ class Hold(BaseModel):
     placed: str | None = Field(
         default=None, description="ISO date the hold was placed."
     )
+    pickup_by: str | None = Field(
+        default=None, description="ISO pickup deadline. Prefer this date over expiry."
+    )
     expiry: str | None = Field(default=None)
     jacket: Jacket | None = Field(default=None)
     url: str | None = Field(
@@ -247,6 +250,9 @@ class PlaceHoldResult(BaseModel):
     pickup_branch: str | None = Field(default=None)
     position: int | None = Field(default=None)
     status: str | None = Field(default=None)
+    pickup_by: str | None = Field(
+        default=None, description="ISO pickup deadline. Prefer this date over expiry."
+    )
     expiry: str | None = Field(default=None)
 
 

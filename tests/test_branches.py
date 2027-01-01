@@ -78,6 +78,37 @@ def test_resolve_prefers_non_locker_when_ambiguous(branches):
     assert branches.resolve("Ballard").code == "BAL"
 
 
+@pytest.fixture
+def kcls():
+    names = {
+        "156": "Bothell Lockers, 24-hour pickup, holds held 3 days",
+        "1493": "Bothell",
+        "1533": "Redmond",
+        "1559": "Redmond Ridge",
+    }
+    records = {code: {"name": name} for code, name in names.items()}
+    return Branches("kcls", _FakeHttp({"entities": {"branches": records}}))
+
+
+def test_exact_name_precedes_longer_branch_names(kcls):
+    assert kcls.resolve(" redmond ").code == "1533"
+    with pytest.raises(BranchNotFound, match="ambiguous"):
+        kcls.resolve("Redm")
+
+
+def test_numeric_locker_is_still_selectable(kcls):
+    assert kcls.resolve("Bothell").code == "1493"
+    assert kcls.resolve("Both").code == "1493"
+    assert kcls.resolve("Bothell Lockers").code == "156"
+    assert kcls.resolve("156").code == "156"
+
+
+@pytest.mark.parametrize("code", ["24", " 3 "])
+def test_unknown_numeric_code_cannot_match_locker_instructions(kcls, code):
+    with pytest.raises(BranchNotFound, match="no branch matches"):
+        kcls.resolve(code)
+
+
 def test_resolve_raises_on_unknown(branches):
     with pytest.raises(BranchNotFound):
         branches.resolve("Hogwarts")

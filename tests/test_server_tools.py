@@ -845,6 +845,63 @@ def test_list_holds_handles_missing_bibs_entity(mock_client):
 # ─────────────────────────────── ready_for_pickup ───────────────────────────────
 
 
+def test_holds_join_titles_and_keep_pickup_deadlines_separate(mock_client):
+    from bibliocommons_mcp.models import HoldRef
+
+    mock_client.list_holds.return_value = {
+        "entities": {
+            "holds": {
+                "H1": {
+                    "metadataId": "S82C1",
+                    "status": "READY_FOR_PICKUP",
+                    "pickupByDate": "2027-04-08",
+                    "expiryDate": "2028-09-01",
+                },
+                "H2": {
+                    "metadataId": "S82C2",
+                    "bibTitle": "Original title",
+                    "status": "NOT_YET_AVAILABLE",
+                    "expiryDate": "2028-10-01",
+                },
+            },
+            "bibs": {
+                "S82C1": {"briefInfo": {"title": "North Wind", "subtitle": "Vol. 2"}},
+                "S82C2": {"briefInfo": {"title": "Alternate title"}},
+            },
+        }
+    }
+    ready, waiting = srv.list_holds().holds
+    assert ready.title == "North Wind: Vol. 2"
+    assert ready.pickup_by == "2027-04-08"
+    assert ready.expiry == "2028-09-01"
+    assert waiting.title == "Original title"
+    assert waiting.pickup_by is None
+    assert waiting.expiry == "2028-10-01"
+    assert srv.ready_for_pickup().holds == [ready]
+    preview = srv.cancel_hold([HoldRef(hold_id="H1", bib_id="S82C1")], dry_run=True)
+    assert "North Wind: Vol. 2" in preview.would_cancel[0]
+    mock_client.cancel_holds.assert_not_called()
+
+
+def test_ready_hold_with_only_pickup_by_date(mock_client):
+    mock_client.list_holds.return_value = {
+        "entities": {
+            "holds": {
+                "H1": {
+                    "metadataId": "S82C1",
+                    "status": "READY_FOR_PICKUP",
+                    "pickupByDate": "2027-04-08",
+                }
+            },
+            "bibs": {"S82C1": {"briefInfo": {"title": "North Wind", "subtitle": ""}}},
+        }
+    }
+    hold = srv.ready_for_pickup().holds[0]
+    assert hold.title == "North Wind"
+    assert hold.pickup_by == "2027-04-08"
+    assert hold.expiry is None
+
+
 def test_ready_for_pickup_filters_by_status(mock_client):
     mock_client.list_holds.return_value = {
         "entities": {

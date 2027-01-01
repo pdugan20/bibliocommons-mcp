@@ -7,6 +7,7 @@ for the lifetime of the process.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from threading import RLock
 
@@ -17,6 +18,13 @@ GATEWAY = "https://gateway.bibliocommons.com"
 class Branch:
     code: str
     name: str
+
+    @property
+    def is_locker(self) -> bool:
+        # KCLS uses numeric codes for both branches and pickup lockers.
+        return self.code.startswith("LOCK") or bool(
+            re.search(r"\blockers?\b", self.name, re.IGNORECASE)
+        )
 
 
 class Branches:
@@ -43,7 +51,8 @@ class Branches:
         return list(self._load().values())
 
     def resolve(self, name_or_code: str) -> Branch:
-        """Match by code (exact) or by name (case-insensitive substring)."""
+        """Prefer exact codes, then exact names, then partial names."""
+        name_or_code = name_or_code.strip()
         if not name_or_code:
             raise ValueError("branch name or code required")
         branches = self._load()
@@ -53,14 +62,20 @@ class Branches:
         upper = name_or_code.upper()
         if upper in branches:
             return branches[upper]
+        # An unknown numeric code must not match pickup hours in a locker label.
+        if name_or_code.isdecimal():
+            raise BranchNotFound(f"no branch matches {name_or_code!r}")
         # name match (case-insensitive contains)
-        needle = name_or_code.lower().strip()
+        needle = name_or_code.lower()
         matches = [b for b in branches.values() if needle in b.name.lower()]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
-            # prefer non-locker branches when ambiguous (locker codes start with LOCK)
-            non_locker = [m for m in matches if not m.code.startswith("LOCK")]
+            # "Redmond" and "Redmond Ridge" are distinct KCLS branches.
+            exact = [m for m in matches if m.name.strip().lower() == needle]
+            if len(exact) == 1:
+                return exact[0]
+            non_locker = [m for m in matches if not m.is_locker]
             if len(non_locker) == 1:
                 return non_locker[0]
             names = ", ".join(f"{m.name} ({m.code})" for m in matches[:6])

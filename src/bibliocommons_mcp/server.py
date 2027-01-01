@@ -616,6 +616,15 @@ def _brief_for(data: dict, metadata_id: str | None) -> dict:
     return brief if isinstance(brief, dict) else {}
 
 
+def _hold_title(hold: dict, brief: dict) -> str | None:
+    """KCLS puts the title and volume information on the linked bib."""
+    if title := hold.get("bibTitle") or hold.get("title"):
+        return title
+    title = brief.get("title")
+    subtitle = brief.get("subtitle")
+    return f"{title}: {subtitle}" if title and subtitle else title
+
+
 def _jacket_for(data: dict, metadata_id: str | None) -> Jacket | None:
     """Look up jacket via `entities.bibs[metadata_id].briefInfo.jacket`."""
     return _extract_jacket(_brief_for(data, metadata_id))
@@ -638,6 +647,7 @@ def _clean_branch(name: str | None) -> str | None:
 # Friendly library names for the card header. The gateway JSON doesn't carry
 # one; fall back to a title-cased subdomain for libraries not listed here.
 _LIBRARY_NAMES = {
+    "kcls": "King County Library System",
     "seattle": "Seattle Public Library",
     "sfpl": "San Francisco Public Library",
 }
@@ -770,11 +780,12 @@ def _place_hold_one(client: Client, bib_id: str, branch_code: str) -> PlaceHoldR
     return PlaceHoldResult(
         success=True,
         hold_id=hold_id,
-        title=hold.get("bibTitle"),
+        title=_hold_title(hold, _brief_for(data, hold.get("metadataId") or bib_id)),
         material_type=hold.get("materialType"),
         pickup_branch=(hold.get("pickupLocation") or {}).get("code"),
         position=hold.get("holdsPosition"),
         status=hold.get("status"),
+        pickup_by=hold.get("pickupByDate"),
         expiry=hold.get("expiryDate"),
     )
 
@@ -896,13 +907,14 @@ def _place_digital_hold_one(client: Client, bib_id: str, email: str) -> PlaceHol
     return PlaceHoldResult(
         success=True,
         hold_id=hold_id,
-        title=hold.get("bibTitle"),
+        title=_hold_title(hold, _brief_for(data, hold.get("metadataId") or bib_id)),
         material_type=hold.get("materialType"),
         # Digital holds don't have a pickup_branch — the email is the
         # notification target.
         pickup_branch=None,
         position=hold.get("holdsPosition"),
         status=hold.get("status"),
+        pickup_by=hold.get("pickupByDate"),
         expiry=hold.get("expiryDate"),
     )
 
@@ -980,7 +992,7 @@ def _holds_from_response(data: dict, origin: str) -> list[Hold]:
             Hold(
                 hold_id=hid,
                 metadata_id=mid,
-                title=h.get("bibTitle"),
+                title=_hold_title(h, bi),
                 author=_first_author(bi),
                 material_type=h.get("materialType"),
                 format=bi.get("format"),
@@ -989,6 +1001,7 @@ def _holds_from_response(data: dict, origin: str) -> list[Hold]:
                 position=h.get("holdsPosition"),
                 pickup_branch=_clean_branch(pickup.get("name")) or pickup.get("code"),
                 placed=h.get("holdPlacedDate"),
+                pickup_by=h.get("pickupByDate"),
                 expiry=h.get("expiryDate"),
                 jacket=_extract_jacket(bi),
                 url=_record_url(origin, mid),
@@ -1069,7 +1082,8 @@ def cancel_hold(holds: list[HoldRef], dry_run: bool = False) -> BulkCancelHoldsR
     client = _ensure_client()
 
     if dry_run:
-        existing = client.list_holds().get("entities", {}).get("holds", {})
+        data = client.list_holds()
+        existing = data.get("entities", {}).get("holds", {})
         would: list[str] = []
         failures: dict[str, str] = {}
         for ref in holds:
@@ -1077,7 +1091,8 @@ def cancel_hold(holds: list[HoldRef], dry_run: bool = False) -> BulkCancelHoldsR
             if not hold:
                 failures[ref.hold_id] = "hold not found on this account"
                 continue
-            title = hold.get("bibTitle") or "(unknown title)"
+            brief = _brief_for(data, hold.get("metadataId"))
+            title = _hold_title(hold, brief) or "(unknown title)"
             position = hold.get("holdsPosition")
             pos_str = f" at queue position {position}" if position else ""
             would.append(f"{title!r}{pos_str}")

@@ -169,6 +169,26 @@ def test_branch_pick_by_name(fake_inputs, isolated_config, monkeypatch):
     assert data["default_pickup_branch"] == "LCY"
 
 
+@pytest.mark.parametrize(
+    ("choice", "expected"),
+    [
+        ("1", "1493"),
+        ("1493", "1493"),
+        ("156", "156"),
+        ("Bothell", "1493"),
+        ("24", None),
+    ],
+)
+def test_pick_numeric_branch_or_locker(fake_inputs, capsys, choice, expected):
+    branches = [
+        Branch("156", "Bothell Lockers, 24-hour pickup, holds held 3 days"),
+        Branch("1493", "Bothell"),
+    ]
+    fake_inputs([choice])
+    assert init_module._pick_branch(branches) == expected
+    assert "Bothell Lockers" not in capsys.readouterr().out
+
+
 def test_invalid_library_then_retry(fake_inputs, isolated_config, monkeypatch):
     """First subdomain returns 410 (e.g., NYPL), user retries with seattle."""
     branches = [Branch("LCY", "Lake City Branch")]

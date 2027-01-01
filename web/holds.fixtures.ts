@@ -157,6 +157,30 @@ export const fixtures: Fixture[] = [
     },
   },
   {
+    name: "Ready with a separate pickup deadline",
+    description:
+      "Show June 3 as the last day for pickup at Bellevue. The hold expires in March.",
+    structuredContent: {
+      count: 1,
+      library: "King County Library System",
+      more_url: "https://kcls.bibliocommons.com/v2/holds",
+      holds: [
+        {
+          hold_id: "example-pickup",
+          title: "The Secret Garden",
+          author: "Burnett, Frances Hodgson",
+          material_type: "PHYSICAL",
+          format: "BK",
+          status: "READY_FOR_PICKUP",
+          pickup_branch: "Bellevue",
+          placed: "2026-05-20",
+          pickup_by: "2026-06-03",
+          expiry: "2027-03-03",
+        },
+      ],
+    },
+  },
+  {
     name: "Digital hold ready to borrow",
     description:
       "A ready DIGITAL hold (like the real Steve Jobs one): no pickup branch, so the line is just 'Ready until <date>' where the date is expiryDate (the borrow-by deadline).",

@@ -135,7 +135,7 @@ def _pick_branch(branches: list[Branch]) -> str | None:
     _say("Branches at your library:")
     # Hide locker variants from the picker to reduce noise; users can still
     # type a locker code by hand if they really want one.
-    visible = [b for b in branches if not b.code.startswith("LOCK")]
+    visible = [b for b in branches if not b.is_locker]
     for i, b in enumerate(visible, start=1):
         _say(f"  {i:>2}. {b.name} ({b.code})")
     _say()
@@ -144,11 +144,14 @@ def _pick_branch(branches: list[Branch]) -> str | None:
     )
     if not choice:
         return None
-    # number?
-    if choice.isdigit():
+    # Prefer menu numbers. Other numeric inputs must match a code exactly,
+    # never a fragment of a label such as "24-hour pickup".
+    if choice.isdecimal():
         idx = int(choice) - 1
         if 0 <= idx < len(visible):
             return visible[idx].code
+        if any(b.code == choice for b in branches):
+            return choice
         _say(f"  {choice} isn't in range, skipping.")
         return None
     # name/code via the resolver
