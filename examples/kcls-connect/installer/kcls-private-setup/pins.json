@@ -1,0 +1,16 @@
+{
+  "SKILL.md": "b1d4d419feb2dbdf7b92297ea5b89589f01aecb2454f50c2f99b3685ef6f1cbd",
+  "references/setup.md": "4f1fd5b0585b80c6193ae245ca3e4aaf1210e16e52146130b2c7bd8a6d4fe140",
+  "scripts/prepare.mjs": "f73ad48a4849ad76c8b19c53110ee7e1c5025174140638b7ee695e7210e869b2",
+  "scripts/provision.js": "236bda66063569133f387b641ce0d95e50ec2ef4879de621cb70c8742390927d",
+  "LICENSE": "59180c6936a2cfeb5a1f852d0b24f825cfd97668b36d47a420a1b53500f67614",
+  "assets/site/.gitignore": "f8b9de875dbb43ef4258f2a51cbcd047b2238a28d70d9ecb27413ae4f107cae4",
+  "assets/site/.openai/hosting.json": "fa0fe3b54ed8a0656ecc9897b4ea8ca8c71f73b2d40a090465dd96ddba53c77c",
+  "assets/site/drizzle/0000_sessions.sql": "95bf73689a9806c56761d027d3f9d3c00798b599f16a5f889336f225e1a63cab",
+  "assets/site/drizzle/0001_pending.sql": "0b3906c1d62b6023ee479100828f6c112bc05f79c2f340827e7c439ba51a0ed6",
+  "assets/site/worker/index.js": "f4d1c2f23af8375c7b763ed90bfd6efec4e6b7e2d1ce17365742a5f192dd19d0",
+  "assets/site/scripts/build.sh": "ba4a758c297556c7b0ac656b51f578461030f19fdf739a3a91b169cbd670295c",
+  "assets/site/scripts/validate-artifact.mjs": "4352925e509612dccc2a9c66c6b8bcd38097e9e499e4e6ca0c12eae2f11f7d84",
+  "assets/site/package.json": "4ec5333353bfa01bd3ebd3fa5625bbecb49130ac83061e304784b51a582aea0f",
+  "assets/site/test.mjs": "2f7066e9b0657424207877fb61809e375d0841d26623926e0ccaf45235d2ee6c"
+}
