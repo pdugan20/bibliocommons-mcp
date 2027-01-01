@@ -743,6 +743,18 @@
                 'default': None,
                 'description': 'Branch code; null for digital holds.',
               }),
+              'pickup_by': dict({
+                'anyOf': list([
+                  dict({
+                    'type': 'string',
+                  }),
+                  dict({
+                    'type': 'null',
+                  }),
+                ]),
+                'default': None,
+                'description': 'ISO pickup deadline. Prefer this date over expiry.',
+              }),
               'placed': dict({
                 'anyOf': list([
                   dict({
@@ -1265,6 +1277,18 @@
                 ]),
                 'default': None,
               }),
+              'pickup_by': dict({
+                'anyOf': list([
+                  dict({
+                    'type': 'string',
+                  }),
+                  dict({
+                    'type': 'null',
+                  }),
+                ]),
+                'default': None,
+                'description': 'ISO pickup deadline. Prefer this date over expiry.',
+              }),
               'position': dict({
                 'anyOf': list([
                   dict({
@@ -1421,6 +1445,18 @@
                   }),
                 ]),
                 'default': None,
+              }),
+              'pickup_by': dict({
+                'anyOf': list([
+                  dict({
+                    'type': 'string',
+                  }),
+                  dict({
+                    'type': 'null',
+                  }),
+                ]),
+                'default': None,
+                'description': 'ISO pickup deadline. Prefer this date over expiry.',
               }),
               'position': dict({
                 'anyOf': list([
@@ -1597,6 +1633,18 @@
                 ]),
                 'default': None,
                 'description': 'Branch code; null for digital holds.',
+              }),
+              'pickup_by': dict({
+                'anyOf': list([
+                  dict({
+                    'type': 'string',
+                  }),
+                  dict({
+                    'type': 'null',
+                  }),
+                ]),
+                'default': None,
+                'description': 'ISO pickup deadline. Prefer this date over expiry.',
               }),
               'placed': dict({
                 'anyOf': list([

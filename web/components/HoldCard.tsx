@@ -46,8 +46,9 @@ export type Hold = {
   copies?: number | null;
   pickup_branch?: string | null;
   placed?: string | null;
-  /** Gateway expiryDate. For a ready hold it's the collect/borrow-by
-   * deadline; for a waiting hold it's the auto-cancel date. */
+  /** Last day to collect a ready hold, when provided separately. */
+  pickup_by?: string | null;
+  /** Some libraries use the hold expiry as the pickup or borrow deadline. */
   expiry?: string | null;
   jacket?: Jacket | null;
   url?: string | null;
@@ -120,12 +121,8 @@ export function HoldCard({ hold, index }: { hold: Hold; index: number }) {
     .filter(Boolean)
     .join(" · ");
 
-  // For a READY hold, `expiry` (the gateway's expiryDate) is the collect/
-  // borrow-by deadline; for a waiting hold it's the auto-cancel date, so we
-  // only surface it in the ready case. The branch is the same fact in either
-  // state — where you collect it — so it reads identically ("Pickup at …");
-  // digital holds have no branch, so it just drops off.
-  const readyBy = formatMonthDay(hold.expiry);
+  // KCLS may keep the original hold expiry after the item is ready.
+  const readyBy = formatMonthDay(hold.pickup_by ?? hold.expiry);
   const placed = formatMonthDay(hold.placed);
   const pickupAt = hold.pickup_branch
     ? `Pickup at ${hold.pickup_branch}`
