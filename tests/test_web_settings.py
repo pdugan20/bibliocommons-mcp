@@ -7,8 +7,10 @@ the Secure session cookies round-trip).
 
 from __future__ import annotations
 
+import asyncio
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
@@ -249,6 +251,44 @@ def test_disconnect_forgets_only_browser_subject(monkeypatch):
     assert cache.get("another") == "another-session"
     with pytest.raises(srv.NotAuthenticatedError, match="No library account"):
         srv._ensure_user_client("user_42")
+
+
+@pytest.mark.parametrize("disconnect", [True, False])
+def test_pending_save_cannot_undo_disconnect_or_newer_save(disconnect):
+    store = InMemoryCredentialStore()
+    store.put("user_42", UserCredentials(library="sfpl"))
+    changed = []
+
+    async def exercise():
+        async def validate(library, card, pin):
+            # Complete the newer request while the first one awaits validation.
+            if library == "seattle":
+                if disconnect:
+                    newer = await browser.post("/account/logout")
+                    assert newer.status_code == 200
+                else:
+                    newer = await browser.post(
+                        "/account", data={**FORM, "library": "kcls"}
+                    )
+                    assert newer.status_code == 303
+
+        tc = _make(store, validate=validate, changed=changed.append)
+        _authenticate(tc)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=tc.app),
+            base_url=str(tc.base_url),
+            cookies=dict(tc.cookies),
+            headers=SITE_ORIGIN,
+        ) as browser:
+            return await browser.post("/account", data=FORM)
+
+    stale = asyncio.run(exercise())
+    assert stale.status_code == 409
+    assert changed == ["user_42"]
+    if disconnect:
+        assert store.get("user_42") is None
+    else:
+        assert store.get("user_42").library == "kcls"
 
 
 def test_disconnecting_requires_session_and_same_origin():

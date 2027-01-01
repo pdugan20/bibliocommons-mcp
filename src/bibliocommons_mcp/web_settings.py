@@ -198,6 +198,7 @@ class AccountSettings:
         self._exchange = exchange_code or self._default_exchange
         self._validate = validate_credentials or self._default_validate
         self._on_credentials_changed = on_credentials_changed
+        self._pending_saves: dict[str, object] = {}
 
     @property
     def routes(self) -> list[Route]:
@@ -335,11 +336,18 @@ class AccountSettings:
         if not subject:
             return RedirectResponse("/account/login", status_code=302)
 
-        if request.method == "POST":
-            if not self._is_same_origin(request):
-                return self._forbidden()
-            configured = self.store.get(subject) is not None
+        if request.method != "POST":
+            return _page(configured=self.store.get(subject) is not None)
+        if not self._is_same_origin(request):
+            return self._forbidden()
+
+        # A disconnect or newer submission supersedes this request while we
+        # await the form or the library. Never hold a lock across those awaits.
+        attempt = object()
+        self._pending_saves[subject] = attempt
+        try:
             form = await request.form()
+            configured = self.store.get(subject) is not None
             library = (form.get("library") or "").strip().lower()
             card = (form.get("card") or "").strip()
             pin = (form.get("pin") or "").strip()
@@ -357,8 +365,13 @@ class AccountSettings:
                 await self._validate(library, card, pin)
             except Exception:
                 return _page(
-                    configured=configured,
+                    configured=self.store.get(subject) is not None,
                     error="Could not sign in. Check the library, card number and PIN.",
+                )
+            if self._pending_saves.get(subject) is not attempt:
+                return PlainTextResponse(
+                    "Account settings changed. Reopen the account page.",
+                    status_code=409,
                 )
             self.store.put(
                 subject,
@@ -376,8 +389,9 @@ class AccountSettings:
             await self._invalidate_client(subject)
             # Refreshing the page must not replay a credential submission.
             return RedirectResponse("/account", status_code=303)
-
-        return _page(configured=self.store.get(subject) is not None)
+        finally:
+            if self._pending_saves.get(subject) is attempt:
+                del self._pending_saves[subject]
 
     async def logout(self, request):
         if not self._is_same_origin(request):
@@ -385,6 +399,7 @@ class AccountSettings:
         subject = self._session_subject(request)
         if not subject:
             return RedirectResponse("/account/login", status_code=303)
+        self._pending_saves.pop(subject, None)
         self.store.delete(subject)
         await self._invalidate_client(subject)
         resp = _page(disconnected=True)
