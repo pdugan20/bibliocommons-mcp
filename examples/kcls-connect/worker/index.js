@@ -19,48 +19,103 @@ class LibraryError extends Error {
 class Reconnect extends LibraryError {}
 class BadLogin extends LibraryError {}
 
-async function key(env) {
-  return crypto.subtle.importKey('raw', from64(env.SESSION_KEY), 'AES-GCM', false, ['encrypt','decrypt'])
+async function runtime(env) {
+  const bytes = from64(env.SESSION_KEY)
+  if (bytes.length !== 32 || to64(bytes) !== env.SESSION_KEY || typeof env.DB?.batch !== 'function')
+    throw new Error('Missing runtime binding')
+  // Verify both migrations before offering a form or sign-in link.
+  const ready = await env.DB.prepare(`
+    SELECT 1 AS ready,
+      EXISTS(SELECT viewer, attempts, reset_at, pending FROM login_limits LIMIT 0) AS limits_ready,
+      EXISTS(SELECT viewer, sealed, expires FROM library_sessions LIMIT 0) AS sessions_ready`).first()
+  if (ready?.ready !== 1) throw new Error('Missing storage')
+  return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt','decrypt'])
 }
 
-async function save(env, viewer, session) {
-  const expires = Date.now() + DAY
+function algorithm(env, viewer, expires, iv) {
+  const additionalData = encoding.encode(JSON.stringify([env.SITE_ORIGIN, viewer, expires]))
+  return {name:'AES-GCM', iv, additionalData}
+}
+
+async function save(env, key, viewer, attempt, {session, expires}) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const algorithm = {name:'AES-GCM', iv, additionalData:encoding.encode(JSON.stringify([viewer, expires]))}
-  const data = await crypto.subtle.encrypt(algorithm, await key(env), encoding.encode(JSON.stringify(session)))
+  const data = await crypto.subtle.encrypt(algorithm(env,viewer,expires,iv), key, encoding.encode(JSON.stringify(session)))
   const sealed = to64(iv) + '.' + to64(new Uint8Array(data))
-  await env.DB.prepare('INSERT OR REPLACE INTO library_sessions(viewer, sealed, expires) VALUES (?,?,?)')
-    .bind(viewer, sealed, expires).run()
+  if (expires <= Date.now()) throw new BadLogin(401)
+  // A newer sign-in or a disconnect invalidates this attempt atomically.
+  return env.DB.prepare(`
+    INSERT OR REPLACE INTO library_sessions(viewer, sealed, expires)
+    SELECT viewer, ?, ? FROM login_limits WHERE viewer = ? AND pending = ?
+    RETURNING expires`).bind(sealed, expires, viewer, attempt).first()
 }
 
-async function load(env, viewer) {
+async function load(env, key, viewer) {
   const row = await env.DB.prepare('SELECT sealed, expires FROM library_sessions WHERE viewer = ?').bind(viewer).first()
-  if (!row || row.expires <= Date.now()) return null
-  const [iv, body] = row.sealed.split('.')
-  const algorithm = {name:'AES-GCM', iv:from64(iv), additionalData:encoding.encode(JSON.stringify([viewer,row.expires]))}
-  const data = await crypto.subtle.decrypt(algorithm, await key(env), from64(body))
-  return {session:JSON.parse(new TextDecoder().decode(data)), ...row}
+  if (!row) return null
+  if (row.expires > Date.now()) {
+    try {
+      const [iv, body] = row.sealed.split('.')
+      const data = await crypto.subtle.decrypt(algorithm(env,viewer,row.expires,from64(iv)), key, from64(body))
+      return {session:JSON.parse(new TextDecoder().decode(data)), ...row}
+    } catch {
+      // A rotated key or a row that belongs to a different viewer needs fresh login.
+    }
+  }
+  await remove(env,viewer,row)
+  return null
 }
 
 async function remove(env, viewer, row) {
   await env.DB.prepare('DELETE FROM library_sessions WHERE viewer = ? AND sealed = ?').bind(viewer, row.sealed).run()
 }
 
-async function allowAttempt(env, viewer) {
+async function beginAttempt(env, viewer) {
   const now = Date.now()
-  const value = await env.DB.prepare(
-    'INSERT INTO login_limits(viewer,attempts,reset_at) VALUES(?,1,?) ON CONFLICT(viewer) DO UPDATE SET attempts = CASE WHEN reset_at <= ? THEN 1 ELSE attempts+1 END, reset_at = CASE WHEN reset_at <= ? THEN excluded.reset_at ELSE reset_at END RETURNING attempts'
-  ).bind(viewer, now+300000, now, now).first()
-  return value.attempts <= 5
+  const attempt = crypto.randomUUID()
+  const value = await env.DB.prepare(`
+    INSERT INTO login_limits(viewer,attempts,reset_at,pending) VALUES(?,1,?,?)
+    ON CONFLICT(viewer) DO UPDATE SET
+      attempts = CASE WHEN reset_at <= ? THEN 1 ELSE attempts+1 END,
+      reset_at = CASE WHEN reset_at <= ? THEN excluded.reset_at ELSE reset_at END,
+      pending = excluded.pending
+    RETURNING attempts`).bind(viewer, now+300000, attempt, now, now).first()
+  return value.attempts <= 5 ? attempt : null
+}
+
+function cookieExpiry(attributes) {
+  // Max-Age takes precedence over Expires. Never turn malformed expiry into
+  // an unlimited session. Session-only cookies have no advertised deadline.
+  const age = attributes.find(a => /^max-age=/i.test(a))?.slice(8)
+  if (age !== undefined) return /^\d+$/.test(age) ? Date.now()+Number(age)*1000 : 0
+  const date = attributes.find(a => /^expires=/i.test(a))?.slice(8)
+  return date === undefined ? Infinity : Date.parse(date) || 0
+}
+
+// An unverified token expiry can only shorten a connection. Authentication
+// always requires a signed-in response from KCLS. Opaque tokens are common.
+function tokenExpiry(value) {
+  const parts = value.split('.')
+  if (parts.length === 3) {
+    try {
+      const {exp} = JSON.parse(atob(parts[1].replaceAll('-','+').replaceAll('_','/')))
+      if (Number.isFinite(exp)) return Math.floor(exp*1000)
+    } catch { /* opaque token */ }
+  }
+  return Infinity
 }
 
 function collectCookies(response, jar) {
   const cookies = typeof response.headers.getSetCookie === 'function'
     ? response.headers.getSetCookie() : response.headers.getAll('Set-Cookie')
   for (const cookie of cookies) {
-    const [pair] = cookie.split(';')
+    const [pair,...attributes] = cookie.split(/;\s*/)
     const index = pair.indexOf('=')
-    if (index > 0) jar.set(pair.slice(0,index),pair.slice(index+1))
+    if (index <= 0) continue
+    const name = pair.slice(0,index)
+    const value = pair.slice(index+1)
+    const expires = Math.min(cookieExpiry(attributes),name==='bc_access_token' ? tokenExpiry(value) : Infinity)
+    if (!value || expires <= Date.now()) jar.delete(name)
+    else jar.set(name,{value,expires})
   }
 }
 
@@ -87,27 +142,41 @@ async function loginForm(check = {}) {
   check.hasCookies = Boolean(jar.size)
   check.cookieCount = jar.size
   if (!token || !jar.size) throw new Error('Sign-in unavailable')
-  return {jar, token}
+  // Only forward a recognized opt-in checkbox offered by the sign-in form.
+  const checkbox = html.match(/<input\b(?=[^>]*\stype=["']checkbox["'])(?=[^>]*\sname=["'](remember_?me|remember)["'])[^>]*>/i)
+  const rememberField = checkbox && [checkbox[1], checkbox[0].match(/\svalue=["']([^"']+)["']/i)?.[1] ?? 'on']
+  return {jar, token, rememberField}
 }
 
-async function login(card, pin, {jar, token}) {
-  const cookies = () => [...jar].map(([k,v])=>k+'='+v).join('; ')
-  // Never forward card or PIN on redirects. Follow only same-origin GETs.
+async function login(card, pin, remember, {jar, token, rememberField}) {
+  const cap = Date.now() + (remember ? 30 : 1)*DAY
+  const body = new URLSearchParams({authenticity_token:token, name:card, user_pin:pin})
+  if (remember && rememberField) body.set(...rememberField)
+  const cookies = () => [...jar].map(([k,v])=>k+'='+v.value).join('; ')
   let url = LOGIN
   let response = await fetchLibrary(url, {
     method:'POST', headers:{Cookie:cookies(),Origin:LIBRARY,
       'Content-Type':'application/x-www-form-urlencoded'},
-    body:new URLSearchParams({authenticity_token:token, name:card, user_pin:pin}).toString()
+    body:body.toString()
   })
+  // Only accept credentials issued after submitting this form. Discard all
+  // other cookies (including any persistent login cookie) when login ends.
+  jar.delete('bc_access_token')
+  jar.delete('session_id')
   for (let hops=0; hops<=5; hops++) {
     collectCookies(response,jar)
     if (response.status >= 400) throw new LibraryError(response.status)
     const access = jar.get('bc_access_token')
     const id = jar.get('session_id')
-    if (access && id) return {id,access}
-    if (![301,302,303].includes(response.status) || !response.headers.has('location')) break
+    if (access && id) {
+      const expires = Math.min(cap, access.expires, id.expires)
+      if (expires <= Date.now()) throw new BadLogin(401)
+      return {session:{id:id.value,access:access.value}, expires}
+    }
+    if (hops===5 || ![301,302,303].includes(response.status) || !response.headers.has('location')) break
     const next = new URL(response.headers.get('location'),url)
-    if (next.origin !== LIBRARY || next.username || next.password) break
+    if (next.origin !== LIBRARY || next.username || next.password || next.search ||
+        !['/', '/dashboard', '/user_dashboard', '/v2/user_dashboard', '/v2/holds', '/v2/checkedout'].includes(next.pathname)) break
     url = next.href
     response = await fetchLibrary(url,{headers:{Cookie:cookies()}})
   }
@@ -127,8 +196,11 @@ function pageState(html,kind) {
     if (!info || info.holdError || info.checkoutError || !info.pagination) continue
     return {entities:state.entities,pagination:info.pagination}
   }
+  if (/<input\b[^>]*\sname=["']user_pin["']/i.test(html)) throw new Reconnect(401)
   throw new Error('Unrecognized library page')
 }
+
+const text = field => typeof field === 'string' ? field : undefined
 
 async function readPage(session, kind, page) {
   const url = new URL(accountPage(kind))
@@ -137,28 +209,49 @@ async function readPage(session, kind, page) {
     Cookie:'bc_access_token='+session.access+'; session_id='+session.id,
     'Cache-Control':'no-store'
   }})
-  if ([301,302,303,307,308,401].includes(response.status)) throw new Reconnect(response.status)
+  if ([301,302,303,307,308,401,403].includes(response.status)) throw new Reconnect(response.status)
   if (!response.ok) throw new LibraryError(response.status)
+  // Respect revocation and shorter deadlines even on a successful read.
+  // Never replace the login cookies or extend their stored expiry here.
+  const jar = new Map([['bc_access_token',{expires:Infinity}], ['session_id',{expires:Infinity}]])
+  collectCookies(response,jar)
+  const expires = Math.min(jar.get('bc_access_token')?.expires ?? 0, jar.get('session_id')?.expires ?? 0)
+  if (expires <= Date.now()) throw new Reconnect(401)
   const {entities,pagination}=pageState(await response.text(),kind)
   const pages=Number(pagination.pages ?? 1)
   if (!Number.isInteger(pages) || pages<0 || pages>20 || Number(pagination.page ?? 1)!==page ||
       (!entities[kind] && pagination.count!==0)) throw new Error('Incomplete library page')
   const items=Object.values(entities[kind] || {}).map(item=>{
-    const brief = entities.bibs?.[item.metadataId]?.briefInfo || {}
-    const title = item.bibTitle || item.title || [brief.title,brief.subtitle].filter(Boolean).join(': ')
-    const shared = {title:title || 'Untitled', author:brief.authors?.[0], format:brief.format,
-      url:/^S82C\d+$/.test(item.metadataId) ? LIBRARY+'/v2/record/'+item.metadataId : undefined}
+    const id = text(item.metadataId)
+    const brief = entities.bibs?.[id]?.briefInfo || {}
+    const title = text(item.bibTitle) || text(item.title) || [brief.title,brief.subtitle].map(text).filter(Boolean).join(': ')
+    const shared = {title:title || 'Untitled', author:text(brief.authors?.[0]), format:text(brief.format),
+      url:/^S82C\d+$/.test(id) ? LIBRARY+'/v2/record/'+id : undefined}
     return kind === 'holds'
-      ? {...shared,status:item.status,position:item.holdsPosition,branch:item.pickupLocation?.name || item.pickupLocation?.code,
-          pickup_by:item.pickupByDate,expiry:item.expiryDate}
-      : {...shared,due:item.dueDate}
+      ? {...shared,status:text(item.status),
+          position:Number.isFinite(item.holdsPosition) ? item.holdsPosition : text(item.holdsPosition),
+          branch:text(item.pickupLocation?.name) || text(item.pickupLocation?.code),
+          pickup_by:text(item.pickupByDate),expiry:text(item.expiryDate)}
+      : {...shared,due:text(item.dueDate)}
   })
-  return {items,pages}
+  return {items,pages,expires}
 }
 
-async function readItems(session, kind) {
-  const {items,pages}=await readPage(session,kind,1)
-  for(let page=2; page<=pages; page++) items.push(...(await readPage(session,kind,page)).items)
+async function readItems(env, viewer, row, kind) {
+  const items = []
+  let pages = 1
+  for (let page=1; page<=pages; page++) {
+    if (row.expires <= Date.now()) throw new Reconnect(401)
+    const next = await readPage(row.session,kind,page)
+    if (next.expires < row.expires) throw new Reconnect(401)
+    // Discard stale results before returning them or requesting another page.
+    const current = await env.DB.prepare(
+      'SELECT expires FROM library_sessions WHERE viewer = ? AND sealed = ?'
+    ).bind(viewer, row.sealed).first()
+    if (current?.expires !== row.expires || row.expires <= Date.now()) throw new Reconnect(401)
+    if (page === 1) pages = next.pages
+    items.push(...next.items)
+  }
   return items.sort((a,b)=>(a.pickup_by || a.due || 'z').localeCompare(b.pickup_by || b.due || 'z'))
 }
 
@@ -174,12 +267,12 @@ function unlinked(origin) {
 }
 
 async function callTool(name,viewer,env) {
-  const row = await load(env,viewer)
+  const row = await load(env,await runtime(env),viewer)
   if (!row) return unlinked(env.SITE_ORIGIN)
   if (name==='kcls_connection') return {connected:true,expires:new Date(row.expires).toISOString(),manage:env.SITE_ORIGIN+'/'}
   const kind = name==='kcls_holds' ? 'holds' : 'checkouts'
   try {
-    const items = await readItems(row.session,kind)
+    const items = await readItems(env,viewer,row,kind)
     return {connected:true, [kind]:items, count:items.length, url:accountPage(kind)}
   } catch (e) {
     if (!(e instanceof Reconnect)) throw e
@@ -200,7 +293,9 @@ async function mcp(request,viewer,env) {
   if (method==='ping') return reply({})
   if (method==='tools/list') return reply({tools})
   if (method!=='tools/call') return error(-32601,'Unknown method')
-  if (!viewer || !tools.some(t=>t.name===params?.name) || Object.keys(params.arguments || {}).length)
+  const args = params?.arguments === undefined ? {} : params.arguments
+  if (!viewer || !tools.some(t=>t.name===params?.name) || !args || typeof args !== 'object' ||
+      Array.isArray(args) || Object.keys(args).length)
     return error(-32602,'Sign in to the private plugin and call a listed tool without arguments.')
   try {
     const result = await callTool(params.name,viewer,env)
@@ -228,13 +323,16 @@ function list(items, kind) {
 function page({row, message='', content, status=200}={}) {
   const form = `<h1>Connect your card</h1>
   <p>See your King County Library System holds and due dates in ChatGPT or here in your browser.</p>
-  <form action="/connect" method="post" target="_self">
+  <form action="/connect" method="post" target="_self" autocomplete="off">
     <label for="card">Library card number</label>
     <input id="card" name="card" type="password" inputmode="numeric" autocomplete="off" required maxlength="64" placeholder="Your KCLS card number">
     <label for="pin">PIN or password</label>
     <input id="pin" name="pin" type="password" required autocomplete="off" maxlength="256" placeholder="Your KCLS PIN or password">
-    <div class="note"><b>Read-only access for 24 hours</b>
-      This private helper sends your details to KCLS through BiblioCommons to verify your account. It saves only an encrypted session, never your card number or PIN. Disconnect here anytime.</div>
+    <label class="remember"><input type="checkbox" name="remember" value="1" autocomplete="off">Stay connected for up to 30 days</label>
+    <div class="note"><b>Read-only access for up to 24 hours by default</b>
+      If you opt in, this Site requests “Remember me” when available. KCLS can end either session sooner. Access never renews automatically.</div>
+    <p class="privacy">This private Site sends your card and PIN to KCLS through BiblioCommons, then checks your holds. It stores encrypted session cookies, your Site user ID, expiry and sign-in limits. It never saves your card or PIN. Keep both out of chat.</p>
+    <p class="privacy">Plugin results can include titles, pickup locations and dates in chat. Disconnect here to delete the saved session. Past chats remain.</p>
     <button type="submit">Connect KCLS</button>
   </form>
   <div class="help"><a href="${LOGIN}">Get sign-in help from KCLS</a></div>`
@@ -242,6 +340,7 @@ function page({row, message='', content, status=200}={}) {
     <p>Return to ChatGPT and ask KCLS Connect about your holds or due dates. You can also check them here.</p>
     <nav><a href="/holds">View holds</a><a href="/loans">View loans</a></nav>
     <div class="note">Read-only access ends ${escape(new Date(row.expires).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Los_Angeles'}))} Pacific time, or earlier if KCLS ends the session.</div>
+    <p class="privacy">Disconnect deletes this Site’s saved session. It leaves your KCLS account and past chats unchanged.</p>
     <form method="post" action="/disconnect"><button class="secondary">Disconnect card</button></form>`
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -253,6 +352,7 @@ header{display:flex;gap:.75rem;align-items:center;margin-bottom:1.75rem;font-siz
 h1{font-size:1.85rem;line-height:1.16;margin:0;letter-spacing:-.045em;text-wrap:balance}
 p{color:#435a5a;margin:.6rem 0 1.4rem}label{display:block;font-size:.94rem;font-weight:620;margin:1rem 0 .34rem}
 input,button,nav a{font:inherit;display:block;width:100%;border:1px solid #a7bab5;border-radius:.65rem;padding:.76rem .9rem;min-height:3rem;color:inherit;background:white}
+.remember{display:flex;gap:.65rem;align-items:center;cursor:pointer}.remember input{flex:none;width:1.3rem;min-height:1.3rem;margin:0;accent-color:#086760}.privacy{font-size:.9rem;margin:.8rem 0 1rem}
 input::placeholder{color:#637774}button,nav a{font-weight:630;cursor:pointer;color:#fff;background:#086760;border-color:#086760;text-decoration:none;text-align:center}button:hover,nav a:hover{background:#034e49;color:white}
 :focus-visible{outline:3px solid #259180;outline-offset:3px}a{color:#08615c;text-underline-offset:.18em}nav{display:flex;gap:.7rem;margin-top:1.4rem}nav a{padding:.74rem .35rem}
 .note,.alert{font-size:.9rem;line-height:1.47;color:#405954;padding:.9rem 1rem;background:#f0f6f3;border-radius:.7rem;margin:1.25rem 0}b{display:block;color:#184e46;margin:0 0 .3rem}.alert{background:#fff3e5;color:#80360c}
@@ -274,15 +374,15 @@ async function handle(request,env) {
     // A reachability check with no card number or PIN.
     const check = {siteOrigin:origin===env.SITE_ORIGIN}
     try {
+      await runtime(env)
+      check.storage=true
       await loginForm(check)
       const probe=await fetchLibrary(accountPage('holds'))
       check.catalog=probe.status
       await probe.body?.cancel()
-      await key(env)
-      check.storage=Boolean(await env.DB.prepare('SELECT COUNT(*) AS n FROM library_sessions').first())
       return json({available:(probe.ok || [301,302,303].includes(probe.status)) && check.storage,...check})
-    } catch (error) {
-      return json({available:false, ...check, reason:error.name})
+    } catch {
+      return json({available:false, ...check})
     }
   }
   if (!viewer) return new Response('Open this private page while signed in to ChatGPT.',{headers,status:401})
@@ -291,26 +391,34 @@ async function handle(request,env) {
         request.headers.get('content-type')?.split(';')[0]!=='application/x-www-form-urlencoded')
       return new Response('Open the account page and try again.',{headers,status:403})
     if (pathname==='/disconnect') {
-      await env.DB.prepare('DELETE FROM library_sessions WHERE viewer = ?').bind(viewer).run()
+      await env.DB.batch([
+        env.DB.prepare('UPDATE login_limits SET pending = NULL WHERE viewer = ?').bind(viewer),
+        env.DB.prepare('DELETE FROM library_sessions WHERE viewer = ?').bind(viewer)
+      ])
       return new Response(null,{status:303,headers:{...headers,location:'/'}})
     }
     if (pathname==='/connect') {
+      const key = await runtime(env)
       const form = await request.formData()
+      const remember = form.getAll('remember').length===1 && form.get('remember')==='1'
       const card = form.get('card')?.trim()
       const pin = form.get('pin')?.trim()
       if (!card || !pin || card.length>64 || pin.length>256)
         return page({message:'Enter your library card number and PIN or password.',status:400})
-      if (!await allowAttempt(env,viewer))
+      const attempt = await beginAttempt(env,viewer)
+      if (!attempt)
         return page({message:'Please wait five minutes before trying again.',status:429})
       let stage='FORM'
       try {
         const initial = await loginForm()
         stage='LOGIN'
-        const session = await login(card,pin,initial)
+        const connection = await login(card,pin,remember,initial)
         stage='HOLDS'
-        await readPage(session,'holds',1)
+        const first = await readPage(connection.session,'holds',1)
+        connection.expires = Math.min(connection.expires, first.expires)
         stage='SAVE'
-        await save(env,viewer,session)
+        if (!await save(env,key,viewer,attempt,connection))
+          return page({message:'The connection changed during sign-in. Reopen this page.', status:409})
       } catch(e) {
         const detail = e instanceof LibraryError ? e.status : e?.name==='TimeoutError' ? 'TIMEOUT' : 'ERROR'
         const code = (e instanceof BadLogin ? 'SESSION' : stage)+'-'+detail
@@ -320,15 +428,13 @@ async function handle(request,env) {
              LOGIN:'The library sign-in service did not accept the connector request.',
              HOLDS:'KCLS returned a session, but the connector could not read your holds. Please do not re-enter your PIN.',
              SAVE:'Your sign-in worked, but the connector could not save the session.'}[stage]
-        // Only fixed labels and HTTP status numbers. Never log the response or exception.
-        console.warn('KCLS Connect '+code)
         return page({message:message+' ('+code+')',status:e instanceof BadLogin ? 400 : 503})
       }
       return new Response(null,{status:303,headers:{...headers,location:'/'}})
     }
   }
   if (request.method==='GET' && ['/','/holds','/loans'].includes(pathname)) {
-    const row = await load(env,viewer)
+    const row = await load(env,await runtime(env),viewer)
     if (!row) {
       try { await loginForm() }
       catch {
@@ -341,7 +447,7 @@ async function handle(request,env) {
     if (!row || pathname==='/') return page({row})
     const kind = pathname==='/holds'?'holds':'checkouts'
     try {
-      const items = await readItems(row.session,kind)
+      const items = await readItems(env,viewer,row,kind)
       return page({content:list(items,kind)})
     } catch(e) {
       if (!(e instanceof Reconnect)) return page({row,message:'Could not reach KCLS. Please try again later.',status:503})
