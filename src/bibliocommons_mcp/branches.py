@@ -62,6 +62,9 @@ class Branches:
         upper = name_or_code.upper()
         if upper in branches:
             return branches[upper]
+        # An unknown numeric code must not match pickup hours in a locker label.
+        if name_or_code.isdecimal():
+            raise BranchNotFound(f"no branch matches {name_or_code!r}")
         # name match (case-insensitive contains)
         needle = name_or_code.lower()
         matches = [b for b in branches.values() if needle in b.name.lower()]

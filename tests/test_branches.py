@@ -103,6 +103,12 @@ def test_numeric_locker_is_still_selectable(kcls):
     assert kcls.resolve("156").code == "156"
 
 
+@pytest.mark.parametrize("code", ["24", " 3 "])
+def test_unknown_numeric_code_cannot_match_locker_instructions(kcls, code):
+    with pytest.raises(BranchNotFound, match="no branch matches"):
+        kcls.resolve(code)
+
+
 def test_resolve_raises_on_unknown(branches):
     with pytest.raises(BranchNotFound):
         branches.resolve("Hogwarts")
